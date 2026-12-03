@@ -328,11 +328,14 @@ function plainNote(d: DecisionReview, took: PlayerAction, bb: number, wasAllIn: 
   }
 
   const read = t.reads.find((r) => r.steps.length) ?? t.reads[0];
-  const actionText = read?.steps.at(-1)?.text ?? "";
-  const cleanAction = actionText.replace(/\s*\([^)]*\)/g, "").trim();
+  const actionText = (read?.steps.at(-1)?.text ?? "").replace(/\\s*\\([^)]*\\)/g, "").trim();
   const seat = read?.position === "BTN" ? "the button" : read?.position === "SB" ? "the small blind" : read?.position === "BB" ? "the big blind" : read?.position === "CO" ? "the cutoff" : read?.position ? read.position : "";
+  const actionMatch = actionText.match(/^(\\w+)(?:\\s+(\\d+))?(.*)$/);
+  const actionDescription = actionMatch
+    ? [actionMatch[1], seat ? `from ${seat}` : "", actionMatch[2] ? Number(actionMatch[2]).toLocaleString("en-GB") : "", actionMatch[3]?.trim() ?? ""].filter(Boolean).join(" ")
+    : actionText;
   const readText = read
-    ? `${read.name} ${cleanAction}${seat ? ` from ${seat}` : ""}; they're likely to have ${likelyHands(read.breakdown)}.`
+    ? `${read.name} ${actionDescription}; they're likely to have ${likelyHands(read.breakdown)}.`
     : "There isn't enough betting information for a useful read on the opponent.";
 
   const eq = t.equity ?? 0;
