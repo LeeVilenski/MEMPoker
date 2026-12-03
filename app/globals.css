@@ -515,25 +515,26 @@ summary { cursor: pointer; font-size: 0.9rem; }
 }
 
 
-/* Tournament HUD: one compact status line above the table. */
+/* Tournament HUD: use the laptop width instead of forcing horizontal scrolling. */
 .tbar-compact {
   display: flex;
   align-items: center;
-  gap: 8px 14px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 14px;
   min-height: 32px;
   margin: 0 0 3px;
   padding: 5px 9px;
-  white-space: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
+  white-space: normal;
+  overflow: visible;
   font-size: .76rem;
 }
-.tbar-compact::-webkit-scrollbar { display: none; }
-.tbar-compact .tbar-name { font-size: .76rem; flex: 0 0 auto; }
+.tbar-compact > span { flex: 0 0 auto; }
+.tbar-compact .tbar-name { font-size: .76rem; flex: 0 1 auto; }
 .tbar-compact .zone { font-size: .72rem; line-height: 1.5; }
 .tbar-next { color: var(--muted); }
 .tbar-alert { color: #ffd18a; font-weight: 700; font-size: .72rem; }
 @media (max-width: 700px) {
-  .tbar-compact { gap: 7px 10px; padding: 4px 7px; font-size: .7rem; }
+  .tbar-compact { justify-content: flex-start; gap: 5px 10px; padding: 4px 7px; font-size: .7rem; }
   .tbar-compact .tbar-name { font-size: .7rem; }
 }
