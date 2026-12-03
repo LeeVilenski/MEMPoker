@@ -286,7 +286,7 @@ export default function Game() {
       {mainTab === "stats" && (
         <section className="game-tab-panel" role="tabpanel">
           {t && <TournamentPanel t={t} />}
-          {t && <SessionLearningPanel reviews={session.reviews} />}
+          <SessionLearningPanel reviews={session.reviews} />
           <StatsPanel stats={g.stats} seats={t ? seats.filter((x) => hand.players.some((p) => p.id === x.id)) : session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} />
         </section>
       )}
