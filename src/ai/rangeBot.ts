@@ -86,7 +86,7 @@ export interface Thought {
   /** Equity needed to call once tournament pressure is included. */
   requiredEquity?: number;
   /** Snapshot of the decision spot, used to explain the actual price and board. */
-  context?: { pot: number; callAmount: number; heroPosition: string; board: string[] };
+  context?: { pot: number; callAmount: number; heroPosition: string; heroCommittedStreet: number; board: string[] };
   chosen: string;
   summary: string;
   /** The same reasoning in plain English. */
@@ -404,7 +404,7 @@ export function createRangeBot(
         realization,
         riskFactor: BF,
         requiredEquity: legal.canCall ? (toCall * BF) / (pot + toCall * BF) : undefined,
-        context: { pot, callAmount: toCall, heroPosition: me.position, board: view.board.map(prettyCard) },
+        context: { pot, callAmount: toCall, heroPosition: me.position, heroCommittedStreet: me.committedStreet, board: view.board.map(prettyCard) },
         options,
         chosen: pick.label,
         summary: "",
