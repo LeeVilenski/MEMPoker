@@ -449,6 +449,10 @@ summary { cursor: pointer; font-size: 0.9rem; }
   overscroll-behavior: contain;
   padding-bottom: 8px;
 }
+.game-tab-panel.play-panel {
+  overflow: hidden;
+  padding-bottom: 0;
+}
 .game-bottom-nav {
   position: fixed;
   top: auto;
