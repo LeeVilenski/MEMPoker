@@ -18,6 +18,34 @@ import { Table } from "./Table";
 
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 
+function SessionLearningPanel({ reviews }: { reviews: Record<number, import("@/ai/coach").HandReview> }) {
+  const decisions = Object.values(reviews).flatMap((r) => r.decisions);
+  if (!decisions.length) return null;
+  const good = decisions.filter((d) => d.verdict === "good").length;
+  const needsWork = decisions.filter((d) => d.verdict === "small-mistake" || d.verdict === "mistake");
+  const byStreet = new Map<string, number>();
+  for (const d of needsWork) byStreet.set(d.street, (byStreet.get(d.street) ?? 0) + 1);
+  const focus = [...byStreet.entries()].sort((a, b) => b[1] - a[1])[0];
+  const pct = Math.round((good / decisions.length) * 100);
+
+  return (
+    <section className="panel learning-panel">
+      <h2>What you're learning across this session</h2>
+      <div className="learning-stats">
+        <div><b>{Object.keys(reviews).length}</b><span>hands reviewed</span></div>
+        <div><b>{decisions.length}</b><span>decisions assessed</span></div>
+        <div><b>{pct}%</b><span>rated good</span></div>
+      </div>
+      {focus ? (
+        <p><b>Suggested focus:</b> {focus[0] === "preflop" ? "Pre-flop choices" : `Your decisions on the ${focus[0]}`} account for the most decisions marked for improvement ({focus[1]} so far). Look for the same situation in your next hands.</p>
+      ) : (
+        <p>No repeated decision leak is showing yet. Keep reviewing; a larger sample makes patterns more meaningful.</p>
+      )}
+      <p className="muted tiny">These are coaching estimates, not a score of how lucky you were. A sound decision can lose a pot.</p>
+    </section>
+  );
+}
+
 export default function Game() {
   const g = useSession();
   const [inSetup, setInSetup] = useState(true);
@@ -212,6 +240,8 @@ export default function Game() {
       </section>
 
       {t && <TournamentPanel t={t} />}
+
+      <SessionLearningPanel reviews={session.reviews} />
 
       <StatsPanel stats={g.stats} seats={t ? seats.filter((x) => hand.players.some((p) => p.id === x.id)) : session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} />
 
