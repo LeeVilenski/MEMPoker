@@ -8,7 +8,7 @@ import { applyAction, potSize, startHand } from "@/engine/game";
 import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
 import type { SeatInfo } from "@/game/session";
 import { Table } from "./Table";
-import { CoachText } from "./CoachText";
+import { CoachText, expandPokerTerms } from "./CoachText";
 
 type ActionEntry = Extract<LogEntry, { kind: "action" }>;
 
@@ -68,7 +68,7 @@ function ThoughtView({ t, coach, took, bare = false }: { t: Thought; coach?: Dec
       {t.chart && (
         <div className="metric">
           <div className="metric-label">
-            Hand strength: top {Math.max(1, Math.round((1 - t.chart.strength) * 100))}% · opening range from {t.chart.position}: {pct(t.chart.width)}
+            Hand strength: top {Math.max(1, Math.round((1 - t.chart.strength) * 100))}% · opening range from {expandPokerTerms(t.chart.position)}: {pct(t.chart.width)}
           </div>
           <Bar value={t.chart.strength} marker={1 - t.chart.width} tone={t.chart.strength >= 1 - t.chart.width ? "good" : "bad"} />
           <div className="muted tiny">Bar = hand strength; line = where the opening range starts.</div>
@@ -78,7 +78,7 @@ function ThoughtView({ t, coach, took, bare = false }: { t: Thought; coach?: Dec
       {(t.reads.some((r) => r.steps.length) ? t.reads.filter((r) => r.steps.length) : t.reads.slice(0, 1)).map((r) => (
         <div key={r.name} className="read">
           <h4>
-            {r.name === "You" ? "Your" : `${r.name}'s`} likely range ({r.position}) · about {pct(r.width)} of hands
+            {r.name === "You" ? "Your" : `${r.name}'s`} likely range ({expandPokerTerms(r.position)}) · about {pct(r.width)} of hands
           </h4>
           {r.breakdown.map((b) => (
             <div key={b.label} className="metric small">
