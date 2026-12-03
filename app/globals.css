@@ -293,3 +293,32 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .explain-toggle { display: flex; gap: 4px; }
 .explain-toggle button { padding: 5px 8px; font-size: 0.74rem; }
 .explain-toggle button.on { background: var(--gold); color: #1a1a1a; }
+
+
+/* ---------- Coaching-first hand review ---------- */
+.review-overview {
+  margin: 12px 0;
+  padding: 11px 12px;
+  border: 1px solid rgba(232,193,90,0.35);
+  border-radius: 10px;
+  background: rgba(232,193,90,0.07);
+  display: grid;
+  gap: 6px;
+}
+.review-overview-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.review-overview-head span { color: var(--muted); font-size: 0.76rem; }
+.review-overview p { margin: 0; font-size: 0.84rem; line-height: 1.45; }
+.focus-line { font-size: 0.8rem; }
+.coach-explanation { margin-top: 4px; line-height: 1.45; }
+.coach-alternative { margin-top: 5px; font-size: 0.8rem; }
+.beginner-glossary { margin: 8px 0; }
+.beginner-glossary dl { display: grid; grid-template-columns: minmax(95px, 0.7fr) 1.5fr; gap: 5px 10px; margin: 8px 0 2px; font-size: 0.78rem; line-height: 1.4; }
+.beginner-glossary dt { font-weight: 700; color: var(--ink); }
+.beginner-glossary dd { margin: 0; color: var(--muted); }
+.learning-panel { border: 1px solid rgba(159,211,255,0.22); border-radius: 10px; padding: 12px; }
+.learning-panel h2 { margin-bottom: 9px; }
+.learning-panel p { font-size: 0.82rem; line-height: 1.45; margin: 8px 0 0; }
+.learning-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.learning-stats div { display: grid; gap: 2px; }
+.learning-stats b { font-size: 1.15rem; color: var(--gold); }
+.learning-stats span { font-size: 0.7rem; color: var(--muted); }
