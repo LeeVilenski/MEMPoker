@@ -25,37 +25,17 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
   const rank = standings(t).findIndex((e) => e.id === t.heroId) + 1;
   const toMoney = t.remaining - paid;
   return (
-    <div className="tbar">
-      {t.config.name && <div className="tbar-name">{t.config.name}</div>}
-      <div className="tbar-row">
-        <span>
-          <b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}
-        </span>
-        <span className="muted">next level in {handsLeft}</span>
-      </div>
-      <div className="tbar-row">
-        <span>
-          {t.remaining.toLocaleString()}/{t.config.field.toLocaleString()} left · {paid.toLocaleString()} paid
-        </span>
-        <span className="muted">avg {k(Math.round(averageStack(t)))}</span>
-      </div>
-      {heroAlive(t) && (
-        <div className="tbar-row">
-          <span>
-            You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? `${ordinal(rank)} in chips` : ""}
-          </span>
-          <span className={`zone ${zone.zone}`} title={zone.advice}>
-            M {m.toFixed(1)}
-          </span>
-        </div>
-      )}
-      {t.handForHand && <div className="hfh">⏱ Hand-for-hand: every table plays one hand at a time until the bubble bursts.</div>}
+    <div className="tbar tbar-compact" aria-label="Tournament status">
+      {t.config.name && <b className="tbar-name">{t.config.name}</b>}
+      <span><b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}</span>
+      <span>{t.remaining.toLocaleString()}/{t.config.field.toLocaleString()} left</span>
+      {heroAlive(t) && <span>You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
+      <span className={`zone ${zone.zone}`} title={zone.advice}>M {m.toFixed(1)}</span>
+      <span className="tbar-next">Next level in {handsLeft}</span>
+      {t.handForHand && <span className="tbar-alert" title="Every table plays one hand at a time until the bubble bursts">⏱ Hand-for-hand</span>}
       {heroAlive(t) && toMoney > 0 && toMoney <= Math.max(3, Math.round(paid * 0.1)) && (
-        <div className="bubble-alert">
-          🫧 On the bubble: {toMoney} more {toMoney === 1 ? "bust" : "busts"} until the money. Calls risking your stack need more equity now.
-        </div>
+        <span className="tbar-alert" title="Calls risking your stack need more equity now">🫧 Bubble · {toMoney} to money</span>
       )}
-      {heroAlive(t) && <div className={`zone-advice ${zone.zone}`}>{zone.advice}</div>}
     </div>
   );
 }

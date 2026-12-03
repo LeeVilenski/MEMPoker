@@ -18,11 +18,42 @@ import { Table } from "./Table";
 
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 
+function SessionLearningPanel({ reviews }: { reviews: Record<number, import("@/ai/coach").HandReview> }) {
+  const decisions = Object.values(reviews).flatMap((r) => r.decisions);
+  if (!decisions.length) return null;
+  const good = decisions.filter((d) => d.verdict === "good").length;
+  const needsWork = decisions.filter((d) => d.verdict === "small-mistake" || d.verdict === "mistake");
+  const byStreet = new Map<string, number>();
+  for (const d of needsWork) byStreet.set(d.street, (byStreet.get(d.street) ?? 0) + 1);
+  const focus = [...byStreet.entries()].sort((a, b) => b[1] - a[1])[0];
+  const pct = Math.round((good / decisions.length) * 100);
+
+  return (
+    <details className="panel learning-panel">
+      <summary>Session learning · {Object.keys(reviews).length} hands reviewed</summary>
+      <div className="learning-panel-content">
+      <div className="learning-stats">
+        <div><b>{Object.keys(reviews).length}</b><span>hands reviewed</span></div>
+        <div><b>{decisions.length}</b><span>decisions assessed</span></div>
+        <div><b>{pct}%</b><span>rated good</span></div>
+      </div>
+      {focus ? (
+        <p><b>Suggested focus:</b> {focus[0] === "preflop" ? "Pre-flop choices" : `Your decisions on the ${focus[0]}`} account for the most decisions marked for improvement ({focus[1]} so far). Look for the same situation in your next hands.</p>
+      ) : (
+        <p>No repeated decision leak is showing yet. Keep reviewing; a larger sample makes patterns more meaningful.</p>
+      )}
+      <p className="muted tiny">These are coaching estimates, not a score of how lucky you were. A sound decision can lose a pot.</p>
+      </div>
+    </details>
+  );
+}
+
 export default function Game() {
   const g = useSession();
   const [inSetup, setInSetup] = useState(true);
   const [viewing, setViewing] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [mainTab, setMainTab] = useState<"play" | "hand" | "coaching" | "stats" | "history">("play");
   const tournament = g.session?.tournament;
   // Recomputed only when the field changes (players moving tables / busting).
   const tSeats = useMemo(() => (tournament ? tournamentSeats(tournament) : null), [tournament?.config.seed, tournament?.remaining]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -124,171 +155,209 @@ export default function Game() {
         </span>
       </header>
 
-      {t && <TournamentBar t={t} heroStack={t.entrants[HERO_ID].stack} />}
 
-      <Table
-        hand={hand}
-        heroId={HERO_ID}
-        seats={seats}
-        reveal={(id) => shown.has(id)}
-        stats={g.stats}
-        showStyles={session.settings.showStyles}
-        hud={session.settings.hud}
-        simple={simple}
-      />
 
-      <section className="controls">
-        {ended ? (
-          <div className="result">
-            <p className="big">Session ended</p>
-            <button onClick={() => setInSetup(true)}>New session</button>
-          </div>
-        ) : t && hand.isComplete && session.roundPending ? (
-          <div className="result">
-            {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
-            <p className="muted waiting">The other {Math.max(0, t.tables.length - 1).toLocaleString()} tables are finishing their hands…</p>
-          </div>
-        ) : t && hand.isComplete && (!heroAlive(t) || t.finished) ? (
-          <>
-            {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
-            <TournamentResult t={t} simulating={g.simulating} onWatch={g.watchRest} onNew={() => setInSetup(true)} />
-            <button className="small" onClick={() => setViewing(hand.config.handNumber)}>
-              Step through the last hand
-            </button>
-          </>
-        ) : hand.isComplete ? (
-          <div className="result">
-            <p>
-              {awards.map((a, i) => (
-                <span key={i}>
-                  {a.playerId === HERO_ID ? "You win" : `${nameOf(a.playerId)} wins`} {a.amount}
-                  {a.description ? ` with ${a.description}` : ""}
-                  {i < awards.length - 1 ? " · " : ""}
-                </span>
-              ))}
-            </p>
-            <p className={hand.result!.net[HERO_ID] > 0 ? "win" : hand.result!.net[HERO_ID] < 0 ? "loss" : "muted"}>
-              {hand.result!.net[HERO_ID] > 0 ? `You won ${hand.result!.net[HERO_ID]}` : hand.result!.net[HERO_ID] < 0 ? `You lost ${-hand.result!.net[HERO_ID]}` : "No change"}
-            </p>
-            {review ? <p className="coach-summary">🎓 {summaryOf(review)}</p> : <p className="muted">Coach is reviewing…</p>}
-            <div className="row">
-              <button className="small" onClick={() => setViewing(hand.config.handNumber)}>
-                Step through
-              </button>
-              {heroBust(session) ? (
-                <button onClick={g.rebuy}>Rebuy &amp; continue</button>
-              ) : (
-                <button onClick={g.nextHand}>Next hand</button>
-              )}
+      {mainTab === "play" && (
+        <section className="game-tab-panel play-panel" role="tabpanel">
+          {t && <TournamentBar t={t} heroStack={t.entrants[HERO_ID].stack} />}
+          <Table
+            hand={hand}
+            heroId={HERO_ID}
+            seats={seats}
+            reveal={(id) => shown.has(id)}
+            stats={g.stats}
+            showStyles={session.settings.showStyles}
+            hud={session.settings.hud}
+            simple={simple}
+          />
+
+          <section className="controls">
+            {ended ? (
+              <div className="result">
+                <p className="big">Session ended</p>
+                <button onClick={() => setInSetup(true)}>New session</button>
+              </div>
+            ) : t && hand.isComplete && session.roundPending ? (
+              <div className="result">
+                {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
+                <p className="muted waiting">The other {Math.max(0, t.tables.length - 1).toLocaleString()} tables are finishing their hands…</p>
+              </div>
+            ) : t && hand.isComplete && (!heroAlive(t) || t.finished) ? (
+              <>
+                {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
+                <TournamentResult t={t} simulating={g.simulating} onWatch={g.watchRest} onNew={() => setInSetup(true)} />
+                <button className="small" onClick={() => setViewing(hand.config.handNumber)}>Step through the last hand</button>
+              </>
+            ) : hand.isComplete ? (
+              <div className="result">
+                <p>
+                  {awards.map((a, i) => (
+                    <span key={i}>
+                      {a.playerId === HERO_ID ? "You win" : `${nameOf(a.playerId)} wins`} {a.amount}
+                      {a.description ? ` with ${a.description}` : ""}
+                      {i < awards.length - 1 ? " · " : ""}
+                    </span>
+                  ))}
+                </p>
+                <p className={hand.result!.net[HERO_ID] > 0 ? "win" : hand.result!.net[HERO_ID] < 0 ? "loss" : "muted"}>
+                  {hand.result!.net[HERO_ID] > 0 ? `You won ${hand.result!.net[HERO_ID]}` : hand.result!.net[HERO_ID] < 0 ? `You lost ${-hand.result!.net[HERO_ID]}` : "No change"}
+                </p>
+                {review ? <p className="coach-summary">🎓 {summaryOf(review)}</p> : <p className="muted">Coach is reviewing…</p>}
+                <div className="row">
+                  <button className="small" onClick={() => setViewing(hand.config.handNumber)}>Review hand</button>
+                  {heroBust(session) ? <button onClick={g.rebuy}>Rebuy &amp; continue</button> : <button onClick={g.nextHand}>Next hand</button>}
+                </div>
+              </div>
+            ) : myTurn ? (
+              <Controls hand={hand} onAct={g.act} step={hand.config.smallBlind} />
+            ) : (
+              <p className="muted waiting">
+                {hero.folded ? "You folded. Watching the rest of the hand…" : actor ? `${actor.name} is thinking…` : ""}
+              </p>
+            )}
+          </section>
+        </section>
+      )}
+
+      {mainTab === "hand" && (
+        <section className="game-tab-panel" role="tabpanel">
+          <div className="log-head">
+            <h2>This hand · #{hand.config.handNumber}</h2>
+            <div className="explain-toggle" role="group" aria-label="Explanations">
+              <button className={`small ${simple ? "on" : ""}`} onClick={() => g.setExplain("simple")}>Plain English</button>
+              <button className={`small ${!simple ? "on" : ""}`} onClick={() => g.setExplain("detailed")}>Detailed</button>
             </div>
           </div>
-        ) : myTurn ? (
-          <Controls hand={hand} onAct={g.act} step={hand.config.smallBlind} />
-        ) : (
-          <p className="muted waiting">
-            {hero.folded ? "You folded. Watching the rest of the hand…" : actor ? `${actor.name} is thinking…` : ""}
-          </p>
-        )}
-      </section>
+          <HandLog h={hand} thoughts={hand.isComplete ? thoughtsFor(hand.config.handNumber) : {}} review={hand.isComplete ? review : undefined} simple={simple} />
+        </section>
+      )}
 
-      <section className="log">
-        <div className="log-head">
-          <h2>This hand</h2>
-          <div className="explain-toggle" role="group" aria-label="Explanations">
-            <button className={`small ${simple ? "on" : ""}`} onClick={() => g.setExplain("simple")}>
-              Plain English
-            </button>
-            <button className={`small ${!simple ? "on" : ""}`} onClick={() => g.setExplain("detailed")}>
-              Detailed
-            </button>
+      {mainTab === "coaching" && (
+        <section className="game-tab-panel" role="tabpanel">
+          <div className="tab-heading">
+            <h2>Hand coaching</h2>
+            <p className="muted">Your most recent completed hand is open below. Older reviews are kept underneath.</p>
           </div>
-        </div>
-        <HandLog
-          h={hand}
-          thoughts={hand.isComplete ? thoughtsFor(hand.config.handNumber) : {}}
-          review={hand.isComplete ? review : undefined}
-          simple={simple}
-        />
-      </section>
+          {completed.length > 0 ? (
+            <div className="coaching-history">
+              {completed.map((h, index) => {
+                const r = session.reviews[h.config.handNumber];
+                const flagged = r?.decisions.filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake").length ?? 0;
+                const isLatest = index === 0;
+                return (
+                  <details className="coaching-hand" key={h.config.handNumber} open={isLatest}>
+                    <summary>
+                      <span className="coaching-hand-title">
+                        <b>{isLatest ? "Latest hand" : `Hand #${h.config.handNumber}`}</b>
+                        <small>#{h.config.handNumber} · {r ? `${r.decisions.length} decisions reviewed` : "Review pending"}</small>
+                      </span>
+                      <span className={flagged ? "flag" : "muted"}>{flagged ? `${flagged} to improve` : r ? "No major issues" : "Pending"}</span>
+                    </summary>
+                    <div className="coaching-hand-content">
+                      {r ? (
+                        <p className="coach-summary">{summaryOf(r)}</p>
+                      ) : <p className="muted">The coach is preparing its review for this hand…</p>}
+                      <button className="small" onClick={() => setViewing(h.config.handNumber)}>Open full hand review →</button>
+                    </div>
+                  </details>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="muted">Your first hand review will appear here when a hand is complete.</p>
+          )}
+        </section>
+      )}
 
-      {t && <TournamentPanel t={t} />}
+      {mainTab === "stats" && (
+        <section className="game-tab-panel" role="tabpanel">
+          {t && <TournamentPanel t={t} />}
+          <SessionLearningPanel reviews={session.reviews} />
+          <StatsPanel stats={g.stats} seats={t ? seats.filter((x) => hand.players.some((p) => p.id === x.id)) : session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} />
+        </section>
+      )}
 
-      <StatsPanel stats={g.stats} seats={t ? seats.filter((x) => hand.players.some((p) => p.id === x.id)) : session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} />
-
-      {completed.length > 0 && (
-        <section className="log">
-          <h2>Hand history</h2>
-          {completed.map((h) => {
-            const net = h.result!.net[HERO_ID];
-            const me = h.players.find((p) => p.id === HERO_ID)!;
-            const r = session.reviews[h.config.handNumber];
-            const flagged = r?.decisions.filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake").length ?? 0;
-            return (
-              <details key={h.config.handNumber}>
-                <summary>
-                  #{h.config.handNumber} · {me.position} · {me.holeCards.map(prettyCard).join(" ")} ·{" "}
-                  <span className={net > 0 ? "win" : net < 0 ? "loss" : ""}>{net > 0 ? `+${net}` : net}</span>
-                  {flagged > 0 && <span className="flag"> · ⚠ {flagged}</span>}
-                </summary>
-                <button className="small" onClick={() => setViewing(h.config.handNumber)}>
-                  Step through this hand
+      {mainTab === "history" && (
+        <section className="game-tab-panel" role="tabpanel">
+          {completed.length > 0 ? (
+            <section className="log">
+              <h2>Hand history</h2>
+              {completed.map((h) => {
+                const net = h.result!.net[HERO_ID];
+                const me = h.players.find((p) => p.id === HERO_ID)!;
+                const r = session.reviews[h.config.handNumber];
+                const flagged = r?.decisions.filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake").length ?? 0;
+                return (
+                  <details key={h.config.handNumber}>
+                    <summary>
+                      #{h.config.handNumber} · {me.position} · {me.holeCards.map(prettyCard).join(" ")} ·{" "}
+                      <span className={net > 0 ? "win" : net < 0 ? "loss" : ""}>{net > 0 ? `+${net}` : net}</span>
+                      {flagged > 0 && <span className="flag"> · ⚠ {flagged}</span>}
+                    </summary>
+                    <button className="small" onClick={() => setViewing(h.config.handNumber)}>Review this hand</button>
+                    {r && <p className="coach-summary">{summaryOf(r)}</p>}
+                  </details>
+                );
+              })}
+            </section>
+          ) : <p className="muted">Your completed hands will appear here.</p>}
+          <section className="fair muted">
+            <p>
+              Deck commitment (SHA-256): <code>{session.commitment || "…"}</code>
+            </p>
+            {ended ? (
+              <p>
+                Seed: <code>{session.match.seed}</code>. Hash it to check it matches the commitment.
+              </p>
+            ) : (
+              <div className="row">
+                <button className="small ghost" onClick={() => setInSetup(true)}>
+                  Table settings
                 </button>
-                {r && <p className="coach-summary">🎓 {summaryOf(r)}</p>}
-                <HandLog h={h} thoughts={thoughtsFor(h.config.handNumber)} review={r} simple={simple} />
-              </details>
-            );
-          })}
+                <button className="small ghost" onClick={g.revealSeed}>
+                  End session &amp; reveal seed
+                </button>
+              </div>
+            )}
+              </section>
+          {session.match.hands.length > 0 && (
+            <section className="panel">
+              <h2>Export hands</h2>
+              <p className="muted">All {session.match.hands.length} hands with the bots&apos; reasoning and the coach&apos;s notes. Export them for deeper analysis.</p>
+              <div className="row">
+                <button className="small" onClick={() => {
+                  navigator.clipboard?.writeText(exportText(exportInput())).then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  });
+                }}>{copied ? "Copied ✓" : "Copy text"}</button>
+                <button className="small" onClick={() => download(`mempoker-${stamp()}.txt`, exportText(exportInput()), "text/plain")}>Download .txt</button>
+                <button className="small" onClick={() => download(`mempoker-${stamp()}.json`, exportJson(exportInput()), "application/json")}>Download .json</button>
+              </div>
+            </section>
+          )}
         </section>
       )}
 
-      {session.match.hands.length > 0 && (
-        <section className="panel">
-          <h2>Export hands</h2>
-          <p className="muted">
-            All {session.match.hands.length} hands with the bots&apos; reasoning and the coach&apos;s notes. Paste or attach the text in a chat with Claude for
-            deeper analysis.
-          </p>
-          <div className="row">
-            <button
-              className="small"
-              onClick={() => {
-                navigator.clipboard?.writeText(exportText(exportInput())).then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2000);
-                });
-              }}
-            >
-              {copied ? "Copied ✓" : "Copy text"}
-            </button>
-            <button className="small" onClick={() => download(`mempoker-${stamp()}.txt`, exportText(exportInput()), "text/plain")}>
-              Download .txt
-            </button>
-            <button className="small" onClick={() => download(`mempoker-${stamp()}.json`, exportJson(exportInput()), "application/json")}>
-              Download .json
-            </button>
-          </div>
-        </section>
-      )}
 
-      <section className="fair muted">
-        <p>
-          Deck commitment (SHA-256): <code>{session.commitment || "…"}</code>
-        </p>
-        {ended ? (
-          <p>
-            Seed: <code>{session.match.seed}</code>. Hash it to check it matches the commitment.
-          </p>
-        ) : (
-          <div className="row">
-            <button className="small ghost" onClick={() => setInSetup(true)}>
-              Table settings
-            </button>
-            <button className="small ghost" onClick={g.revealSeed}>
-              End session &amp; reveal seed
-            </button>
-          </div>
-        )}
-      </section>
+
+      <nav className="game-tabs game-bottom-nav" aria-label="Game sections" role="tablist">
+        <button role="tab" aria-selected={mainTab === "play"} className={mainTab === "play" ? "active" : ""} onClick={() => setMainTab("play")}>
+          <span>Play</span><small>Table &amp; actions</small>
+        </button>
+        <button role="tab" aria-selected={mainTab === "coaching"} className={mainTab === "coaching" ? "active" : ""} onClick={() => setMainTab("coaching")}>
+          <span>Coaching</span><small>Review decisions</small>
+        </button>
+        <button role="tab" aria-selected={mainTab === "hand"} className={mainTab === "hand" ? "active" : ""} onClick={() => setMainTab("hand")}>
+          <span>Hand feed</span><small>What happened</small>
+        </button>
+        <button role="tab" aria-selected={mainTab === "stats"} className={mainTab === "stats" ? "active" : ""} onClick={() => setMainTab("stats")}>
+          <span>{t ? "Tournament" : "Stats"}</span><small>{t ? "Field & learning" : "Your performance"}</small>
+        </button>
+        <button role="tab" aria-selected={mainTab === "history"} className={mainTab === "history" ? "active" : ""} onClick={() => setMainTab("history")}>
+          <span>History</span><small>Past hands &amp; export</small>
+        </button>
+      </nav>
     </main>
   );
 }

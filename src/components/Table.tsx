@@ -65,7 +65,8 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
   const place = (i: number) => {
     const k = (i - heroIdx + n) % n;
     const angle = Math.PI / 2 + (k * 2 * Math.PI) / n;
-    return { x: 50 + 42 * Math.cos(angle), y: 50 + 40 * Math.sin(angle) };
+    // Keep the full player panels inside the felt area so seats do not collide with the HUD or controls.
+    return { x: 50 + 38 * Math.cos(angle), y: 50 + 30 * Math.sin(angle) };
   };
 
   return (
@@ -87,7 +88,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
         const chipY = y + (50 - y) * 0.42;
         const isBtn = i === hand.config.buttonIndex;
         // Dealer disc sits beside the seat, towards the centre (to the side for the bottom seat).
-        const bottom = y > 80;
+        const bottom = y >= 70;
         const btnX = bottom ? x + 22 : x + (50 - x) * 0.3 + (x < 50 ? 5 : -5);
         const btnY = bottom ? y - 4 : y + (50 - y) * 0.3;
         const showStreetBet = p.committedStreet > 0 && !hand.isComplete;

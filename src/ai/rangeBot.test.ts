@@ -3,7 +3,7 @@ import { applyAction, publicView, startHand } from "@/engine/game";
 import { createMatch, dealNextHand, recordHand } from "@/engine/match";
 import type { HandState, PlayerAction } from "@/engine/types";
 import { riggedDeck } from "@/test/rig";
-import { createRangeBot } from "./rangeBot";
+import { createRangeBot, summarisePlain, type Thought } from "./rangeBot";
 import { readRanges } from "./reader";
 
 // Heads-up: p0 = human on the button, p1 = bot in the big blind.
@@ -118,4 +118,40 @@ describe("range bot: self-play", () => {
     expect(m.seats.reduce((t, s) => t + s.stack, 0)).toBe(9000);
     expect(ms).toBeLessThan(150);
   }, 60_000);
+});
+
+
+describe("plain bot explanations", () => {
+  const thought = (): Thought => ({
+    kind: "ev",
+    street: "river",
+    myCards: "Jh Th",
+    myHand: "no pair",
+    inPosition: true,
+    reads: [],
+    equity: 0.17,
+    requiredEquity: 0.25,
+    options: [
+      { label: "Fold", action: { type: "fold" }, ev: 0, probability: 0, score: 0 },
+      { label: "Call 750", action: { type: "call" }, ev: -40, probability: 0.1, score: 5 },
+    ],
+    chosen: "Call 750",
+    summary: "",
+  });
+
+  it("discloses when a personality preference outweighs raw EV", () => {
+    const t = thought();
+    const explanation = summarisePlain(t, t.options[1]);
+    expect(explanation).toContain("needed to win");
+    expect(explanation).toContain("overall strategy slightly favoured this action");
+    expect(explanation).toContain("So I called");
+  });
+
+  it("discloses when a lower-value action is selected as a mix", () => {
+    const t = thought();
+    t.options[1].score = t.options[1].ev;
+    const explanation = summarisePlain(t, t.options[1]);
+    expect(explanation).toContain("mix in this action");
+    expect(explanation).toContain("Fold was the higher-value choice");
+  });
 });

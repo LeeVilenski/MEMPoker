@@ -85,6 +85,8 @@ export interface Thought {
   riskFactor?: number;
   /** Equity needed to call once tournament pressure is included. */
   requiredEquity?: number;
+  /** Snapshot of the decision spot, used to explain the actual price and board. */
+  context?: { pot: number; callAmount: number; heroPosition: string; heroCommittedStreet: number; board: string[] };
   chosen: string;
   summary: string;
   /** The same reasoning in plain English. */
@@ -402,6 +404,7 @@ export function createRangeBot(
         realization,
         riskFactor: BF,
         requiredEquity: legal.canCall ? (toCall * BF) / (pot + toCall * BF) : undefined,
+        context: { pot, callAmount: toCall, heroPosition: me.position, heroCommittedStreet: me.committedStreet, board: view.board.map(prettyCard) },
         options,
         chosen: pick.label,
         summary: "",
@@ -413,7 +416,7 @@ export function createRangeBot(
   };
 }
 
-function summarisePlain(t: Thought, pick: OptionEval): string {
+export function summarisePlain(t: Thought, pick: OptionEval): string {
   const out: string[] = [];
   const read = t.reads.find((r) => r.steps.length) ?? t.reads[0];
   if (read) out.push(`I thought ${read.name === "You" ? "you" : read.name} had ${likelyHands(read.breakdown)}.`);
@@ -421,6 +424,21 @@ function summarisePlain(t: Thought, pick: OptionEval): string {
   out.push(`With ${mine}, I'd win ${chance(t.equity ?? 0)}.`);
   const need = t.requiredEquity ?? t.potOdds;
   if (need !== undefined) out.push(`To call I needed to win ${chance(need)}: that's ${comparedTo(t.equity ?? 0, need)}.`);
+  // The bot can deliberately mix actions or apply a personality preference.
+  // Explain that separately from the simplified equity-versus-price comparison:
+  // the full EV model also accounts for future betting, equity realisation and
+  // tournament pressure.
+  const ranked = [...t.options].sort((a, b) => b.ev - a.ev);
+  const bestEv = ranked[0];
+  if (bestEv && bestEv !== pick) {
+    const styleDelta = (pick.score ?? pick.ev) - pick.ev;
+    const bestStyleDelta = (bestEv.score ?? bestEv.ev) - bestEv.ev;
+    if (styleDelta > bestStyleDelta + 0.001) {
+      out.push(`My overall strategy slightly favoured this action, even though ${bestEv.label} had the higher raw chip estimate.`);
+    } else {
+      out.push(`I sometimes mix in this action to avoid becoming predictable; ${bestEv.label} was the higher-value choice this time.`);
+    }
+  }
   const a = pick.action.type;
   if (a === "bet" || a === "raise") {
     const value = (pick.equityWhenCalled ?? 0) >= 0.5 || (t.equity ?? 0) >= 0.55;
