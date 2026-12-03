@@ -371,7 +371,9 @@ function plainNote(d: DecisionReview, took: PlayerAction, bb: number, wasAllIn: 
   const pairedRank = ranks.find((rank, i) => ranks.indexOf(rank) !== i);
   if (board.length >= 3 && pairedRank) {
     const label = pairedRank === "T" ? "tens" : pairedRank === "A" ? "aces" : pairedRank === "K" ? "kings" : pairedRank === "Q" ? "queens" : pairedRank === "J" ? "jacks" : pairedRank === "9" ? "nines" : pairedRank === "8" ? "eights" : pairedRank === "7" ? "sevens" : pairedRank === "6" ? "sixes" : pairedRank === "5" ? "fives" : pairedRank === "4" ? "fours" : pairedRank === "3" ? "threes" : "twos";
-    out.push(`The board is paired with ${label}. That removes some combinations containing that rank, and a lot of hands that raised before the flop will not have connected with this board. It doesn't prove ${read?.name ?? "the opponent"} missed; it gives us a reason to consider a bluff if the action and range estimates also support it.`);
+    const suits = new Set(board.map((card) => card.slice(-1))).size;
+    const texture = suits === 3 ? "rainbow, so there is no flush draw yet" : suits === 2 ? "two-tone, so a flush draw is possible" : "monotone, so a flush is already possible";
+    out.push(`The flop is ${board.join(", ")}: it is paired with ${label} and is ${texture}. The pair removes some combinations containing a ${pairedRank}, while many hands that raised before the flop will not have connected strongly. That doesn't prove ${read?.name ?? "the opponent"} missed; it is one reason a bluff may work when their estimated range also contains plenty of missed hands.`);
   }
 
   if (good) {
@@ -383,7 +385,6 @@ function plainNote(d: DecisionReview, took: PlayerAction, bb: number, wasAllIn: 
     else out.push(`This is a bluff: the model estimates that the opponent(s) fold about ${chance(mine?.foldEquity ?? fe)} of the time. You are trying to win the pot now, not because Jack-high is likely to win at showdown.`);
   } else {
     if ((bt === "bet" || bt === "raise") && (tt === "bet" || tt === "raise")) {
-      const bigger = (bestOpt?.action.type === "bet" || bestOpt?.action.type === "raise" ? bestOpt.action.to : 0) > ((took as { to?: number }).to ?? 0);
       out.push(`Betting was right, but the recommended size is ${d.best}.`);
     } else if (bt === "fold") {
       out.push(tt === "call" ? "Folding was better: the estimated chance of winning does not justify the price." : "The opponent is not expected to fold often enough, and when called you are usually behind. Folding was better.");
