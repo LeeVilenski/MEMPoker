@@ -15,7 +15,7 @@ export type Speed = "turbo" | "standard" | "deep";
 export const SPEEDS: Record<Speed, { label: string; handsPerLevel: number; description: string }> = {
   turbo: { label: "Turbo", handsPerLevel: 6, description: "Blinds up every 6 hands: quick, push/fold arrives fast" },
   standard: { label: "Standard", handsPerLevel: 10, description: "Blinds up every 10 hands" },
-  deep: { label: "Deep (WSOP-style)", handsPerLevel: 16, description: "Blinds up every 16 hands: lots of play" },
+  deep: { label: "Deep (WSOP-style)", handsPerLevel: 20, description: "Blinds up every 20 hands: lots of play" },
 };
 
 /**
@@ -143,8 +143,8 @@ export function bubbleFactorApprox(remaining: number, paid: number, stack: numbe
   const short = Math.min(1.5, Math.max(0.5, avgStack / Math.max(1, stack))); // short stacks feel it more
   if (remaining > paid) {
     const away = remaining - paid;
-    const near = Math.exp(-away / (0.05 * paid + 3));
-    return 1.05 + 0.7 * near * short;
+    const near = Math.exp(-away / (0.08 * paid + 4));
+    return 1.05 + 1.2 * near * short;
   }
   // In the money: pay jumps keep some pressure on.
   return 1.1 + 0.1 * short;

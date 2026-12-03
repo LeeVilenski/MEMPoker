@@ -64,12 +64,26 @@ By default it assumes you bluff a little less than a perfectly balanced player, 
 
 ## Tournaments
 
-- **Structure:** WSOP-style levels from 100/200 with a 200 big-blind ante; Turbo (6 hands a level), Standard (10) or Deep (16).
+- **Structure:** WSOP-style levels from 100/200 with a 200 big-blind ante; Turbo (6 hands a level), Standard (10) or Deep (20).
 - **Field:** 2–2,000 players, 6- or 9-max tables. Your table is played with the full AI; every other table plays one hand with fast chart-based bots each time you do. Eliminations get finishing places; tables are broken and balanced like a tournament director would.
 - **Payouts:** about 15% of the field paid (sit-and-go splits for small fields), steep at the top, min-cash ~1.5–2× buy-in.
 - **Tournament thinking:** under ~12 BB the bots (and the coach) play push/fold with near-Nash widths. Near the bubble and at the final table, a bubble factor (exact ICM when 12 or fewer are left, approximated before) makes calls risking your stack need more equity, and the coach explains the difference from plain pot odds.
 - **Status bar:** level and blinds, players left, average stack, your stack in BB, your chip rank, Harrington M with zone advice, and a bubble alert.
 - After you bust, "Watch the rest" simulates the tournament to the end and shows the final results.
+- **Hand-for-hand** starts when the field is within one bust per table of the money. Players who bust on the same hand at different tables tie and split the prize for those places, as at the WSOP Main Event bubble.
+
+### How realistic is the field?
+
+`src/tournament/realism.ts` measures simulated tournaments, and `realism.test.ts` fails if they drift from real-world benchmarks (`npx tsx scripts/realism.ts` prints the numbers):
+
+| | Turbo | Standard | Deep |
+|---|---|---|---|
+| Average stack when the bubble bursts | ~15 BB | ~21 BB | ~32 BB |
+| Field busted in the first two levels | ~2% | ~4% | ~4% |
+
+- The elimination rate drops by roughly a quarter to a half on the bubble (medium stacks tighten up; the background bots use the same bubble-factor model as your table) and jumps once it bursts, as short stacks who were waiting finally shove.
+- Big stacks open wider near the money; deep stacks don't get it all in with one pair.
+- Limitation: levels are much shorter than live events (6–20 hands instead of ~60), so stacks at the bubble are shallower than the ~50 BB typical of the WSOP Main Event.
 
 | Path | What it does |
 |---|---|

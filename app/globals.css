@@ -266,3 +266,4 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .tresult { gap: 8px; }
 .final-results { text-align: left; font-size: 0.85rem; }
 .final-results ol { margin: 4px 0; padding-left: 22px; }
+.hfh { background: rgba(159, 211, 255, 0.12); border: 1px solid rgba(159, 211, 255, 0.45); border-radius: 8px; padding: 4px 8px; font-size: 0.78rem; }

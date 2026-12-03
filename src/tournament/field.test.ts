@@ -37,7 +37,13 @@ describe("tournament field", () => {
     t = simulateToEnd(t);
     expect(t.finished).toBe(true);
     const r = results(t);
-    expect(r.map((e) => e.place)).toEqual(Array.from({ length: 180 }, (_, i) => i + 1));
+    // Every player placed; ties (hand-for-hand) share a place, like "competition ranking".
+    expect(r.length).toBe(180);
+    r.forEach((e, i) => {
+      expect(e.place).toBeLessThanOrEqual(i + 1);
+      if (i) expect(e.place).toBeGreaterThanOrEqual(r[i - 1].place!);
+    });
+    expect(r[0].place).toBe(1);
     expect(r.reduce((s, e) => s + (e.prize ?? 0), 0)).toBe(180 * 1000);
     expect(r[0].stack).toBe(totalChips(t));
     expect(t.tables.length).toBe(1);

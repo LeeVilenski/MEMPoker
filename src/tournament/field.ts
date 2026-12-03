@@ -9,7 +9,7 @@ import { PROFILE_KEYS, type ProfileKey } from "@/ai/profiles";
 import { createRng, type Rng } from "@/engine/cards";
 import { applyAction, startHand } from "@/engine/game";
 import type { HandConfig, HandState } from "@/engine/types";
-import { simDecide } from "./simBot";
+import { simDecide, type SimContext } from "./simBot";
 import { blindLevels, bubbleFactorApprox, bubbleFactorICM, paidPlaces, payouts, SPEEDS, type Level, type Speed } from "./structure";
 
 export interface TournamentConfig {
@@ -71,6 +71,8 @@ export interface TournamentState {
   finished: boolean;
   /** Set when a (scheduled) level increase will apply from the next hand. */
   levelUpNext?: boolean;
+  /** Hand-for-hand play on the money bubble: every table plays one hand at a time. */
+  handForHand?: boolean;
 }
 
 const FIRST = ["Dave", "Priya", "Marco", "Sian", "Kofi", "Hannah", "Tomasz", "Aisha", "Gareth", "Mei", "Olu", "Bex", "Rhys", "Nina", "Callum", "Yusuf", "Jess", "Arjun", "Leah", "Sam", "Ines", "Femi", "Kate", "Luis", "Zara", "Owen", "Chloe", "Raj", "Ellie", "Ben", "Ana", "Jamal", "Grace", "Mo", "Freya", "Dan", "Lena", "Tariq", "Holly", "Ivan"];
@@ -182,6 +184,8 @@ export function tableHandConfig(t: TournamentState, table: SimTable, handNumber:
 interface Bust {
   id: string;
   startStack: number;
+  /** Table the player busted at (filled in by eliminate). */
+  tableId?: number;
 }
 
 /** Play one hand at a table with sim bots. Mutates stacks; returns busts. */
@@ -189,9 +193,15 @@ function simulateTableHand(t: TournamentState, table: SimTable, rng: Rng): Bust[
   const live = table.seats.filter((id) => id && t.entrants[id].stack > 0);
   if (live.length < 2) return [];
   const config = tableHandConfig(t, table, t.round, `${t.config.seed}/t${table.id}/r${t.round}`);
+  const ids = config.players.map((p) => p.id);
+  const ctx: SimContext = {
+    bf: Object.fromEntries(ids.map((id) => [id, bubbleFactorFor(t, id, ids.filter((o) => o !== id))])),
+    bubble: bubbleCloseness(t),
+    avgStack: averageStack(t),
+  };
   let s: HandState = startHand(config);
   let guard = 0;
-  while (!s.isComplete && guard++ < 200) s = applyAction(s, simDecide(s, rng));
+  while (!s.isComplete && guard++ < 200) s = applyAction(s, simDecide(s, rng, ctx));
   const busts: Bust[] = [];
   for (const p of s.players) {
     t.entrants[p.id].stack = p.stack;
@@ -206,11 +216,54 @@ function seatOf(t: TournamentState, id: string): { table: SimTable; seat: number
   return { table, seat: e.seat };
 }
 
-function eliminate(t: TournamentState, busts: Bust[]) {
+/**
+ * Remove busted players and give them finishing places.
+ *
+ * Several busts on the same hand at one table: the smaller starting stack
+ * finishes lower. During hand-for-hand, players busting on the same hand at
+ * different tables tie and split the prize money for those places (as at the
+ * WSOP Main Event bubble).
+ */
+export function eliminate(t: TournamentState, busts: Bust[]) {
   if (!busts.length) return;
+  for (const b of busts) b.tableId = t.entrants[b.id].tableId;
+  const paid = t.prizes.length;
+  const tablesInvolved = new Set(busts.map((b) => b.tableId)).size;
+
+  if (t.handForHand && tablesInvolved > 1 && busts.length < t.remaining) {
+    const k = busts.length;
+    const best = t.remaining - k + 1;
+    let pool = 0;
+    for (let place = best; place <= t.remaining; place++) pool += t.prizes[place - 1] ?? 0;
+    const share = Math.floor(pool / k);
+    let remainder = pool - share * k; // odd pounds go to the first players listed
+    for (const b of busts) {
+      const e = t.entrants[b.id];
+      e.place = best;
+      e.prize = share + (remainder > 0 ? 1 : 0);
+      if (remainder > 0) remainder--;
+      e.stack = 0;
+      const { table, seat } = seatOf(t, b.id);
+      table.seats[seat] = null;
+    }
+    const wasAbove = t.remaining > paid;
+    t.remaining -= k;
+    const names = busts.map((b) => (b.id === t.heroId ? "You" : t.entrants[b.id].name));
+    const list = names.length === 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+    t.feed.push({
+      hand: t.round,
+      kind: "bust",
+      text: `${k === 2 ? "Double" : k === 3 ? "Triple" : `${k}-way`} elimination during hand-for-hand: ${list} tie for ${ordinal(best)}${
+        pool ? ` and split ${formatMoney(pool)} (${formatMoney(share)} each)` : ""
+      }`,
+    });
+    if (wasAbove && t.remaining <= paid) t.feed.push({ hand: t.round, kind: "bubble", text: `The bubble has burst! Everyone left is in the money.` });
+    crownWinner(t);
+    return;
+  }
+
   // Smaller starting stack finishes lower when several bust on the same hand.
   busts.sort((a, b) => a.startStack - b.startStack);
-  const paid = t.prizes.length;
   for (const b of busts) {
     if (t.remaining <= 1) break;
     const e = t.entrants[b.id];
@@ -233,7 +286,11 @@ function eliminate(t: TournamentState, busts: Bust[]) {
     }
     if (place === paid + 1) t.feed.push({ hand: t.round, kind: "bubble", text: `The bubble has burst! Everyone left is in the money.` });
   }
-  if (t.remaining === 1) {
+  crownWinner(t);
+}
+
+function crownWinner(t: TournamentState) {
+  if (t.remaining === 1 && !t.finished) {
     const winner = Object.values(t.entrants).find((e) => e.place === undefined)!;
     winner.place = 1;
     winner.prize = t.prizes[0];
@@ -314,6 +371,7 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
   }
   eliminate(t, busts);
   if (!t.finished) balance(t, rng);
+  updateHandForHand(t);
 
   t.round++;
   t.handsAtLevel++;
@@ -326,6 +384,20 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
   t.history.push({ hand: t.round, stack: t.entrants[t.heroId].stack, avg: averageStack(t), left: t.remaining, level: currentLevel(t).level });
   if (t.feed.length > 400) t.feed = t.feed.slice(-400);
   return t;
+}
+
+/**
+ * Hand-for-hand starts when the field is within one bust per table of the
+ * money (so nobody can stall into a min-cash), and ends when the bubble bursts.
+ */
+function updateHandForHand(t: TournamentState) {
+  const paid = t.prizes.length;
+  const away = t.remaining - paid;
+  const should = t.tables.length > 1 && away > 0 && away <= Math.max(2, t.tables.length);
+  if (should && !t.handForHand) {
+    t.feed.push({ hand: t.round, kind: "bubble", text: `Hand-for-hand play begins: ${away} from the money. Every table now plays one hand at a time.` });
+  }
+  t.handForHand = should;
 }
 
 /** After you bust: play the rest out with sim bots at every table. */
@@ -353,15 +425,22 @@ export function results(t: TournamentState): Entrant[] {
     .sort((a, b) => a.place! - b.place!);
 }
 
+/** 0 when the money is far away, rising to 1 on the bubble; 0 once in the money. */
+export function bubbleCloseness(t: TournamentState): number {
+  const paid = t.prizes.length;
+  if (t.remaining <= paid) return 0;
+  return Math.exp(-(t.remaining - paid) / (0.08 * paid + 4));
+}
+
 /**
- * Bubble factor for a player at your table: exact ICM once 12 or fewer are
+ * Bubble factor for a player: exact ICM once 12 or fewer are
  * left, an approximation before that.
  */
 export function bubbleFactorFor(t: TournamentState, id: string, opponentIds: string[]): number {
   const e = t.entrants[id];
   if (!e || e.place !== undefined || t.remaining <= 1) return 1;
-  const left = standings(t);
-  if (left.length <= 12) {
+  if (t.remaining <= 12) {
+    const left = standings(t);
     const stacks = left.map((x) => x.stack);
     const i = left.findIndex((x) => x.id === id);
     const prizes = t.prizes.slice(0, left.length);

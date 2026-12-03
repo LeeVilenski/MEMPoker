@@ -47,6 +47,7 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
           </span>
         </div>
       )}
+      {t.handForHand && <div className="hfh">⏱ Hand-for-hand: every table plays one hand at a time until the bubble bursts.</div>}
       {heroAlive(t) && toMoney > 0 && toMoney <= Math.max(3, Math.round(paid * 0.1)) && (
         <div className="bubble-alert">
           🫧 On the bubble: {toMoney} more {toMoney === 1 ? "bust" : "busts"} until the money. Calls risking your stack need more equity now.
