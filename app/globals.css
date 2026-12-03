@@ -430,24 +430,64 @@ summary { cursor: pointer; font-size: 0.9rem; }
 
 
 /* Bottom navigation for the main game workspace */
-.wrap:has(.game-bottom-nav) { padding-bottom: 104px; }
+/* The game workspace is sized to the viewport; only long secondary tabs scroll. */
+.wrap:has(.game-bottom-nav) {
+  width: min(100%, 1180px);
+  max-width: 1180px;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 14px 82px;
+}
+.wrap:has(.game-bottom-nav) > .top { flex: 0 0 auto; }
+.game-tab-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 8px;
+}
 .game-bottom-nav {
   position: fixed;
   top: auto;
   right: auto;
   bottom: 0;
-  height: auto;
-  max-height: 90px;
   left: 50%;
   transform: translateX(-50%);
-  width: min(1000px, calc(100% - 24px));
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 5px;
+  width: min(1180px, calc(100% - 24px));
+  height: 70px;
+  min-height: 70px;
+  max-height: 70px;
   margin: 0;
   border-radius: 14px 14px 0 0;
-  padding: 7px 7px calc(7px + env(safe-area-inset-bottom));
+  padding: 5px 7px calc(5px + env(safe-area-inset-bottom));
   box-shadow: 0 -8px 28px rgba(0,0,0,.3);
   background: #10271d;
 }
-.game-bottom-nav button { min-height: 52px; }
+.game-bottom-nav button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 3px;
+}
+.game-bottom-nav button span { font-size: .82rem; }
+.game-bottom-nav button small { font-size: .62rem; }
+.table { height: clamp(300px, 48vh, 420px); margin: 2px 0; }
+.table.tall { height: clamp(330px, 52vh, 470px); }
+.controls { min-height: 0; margin-top: 3px; gap: 6px; }
+.fair { margin-top: 8px; }
 .coaching-history { display:grid; gap:9px; margin-top:12px; }
 .coaching-hand { border:1px solid rgba(255,255,255,.12); border-radius:10px; background:rgba(255,255,255,.035); overflow:hidden; }
 .coaching-hand[open] { border-color:rgba(232,193,90,.4); background:rgba(232,193,90,.045); }
@@ -459,8 +499,17 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .coaching-hand > summary > span:last-child { font-size:.74rem; text-align:right; }
 .coaching-hand-content { padding:0 12px 12px; }
 .coaching-hand-content .coach-summary { margin:0 0 10px; line-height:1.5; }
-@media (max-width:460px) {
-  .wrap:has(.game-bottom-nav) { padding-bottom:94px; }
-  .game-bottom-nav { width:100%; border-radius:12px 12px 0 0; }
-  .game-bottom-nav button { min-height:48px; }
+@media (max-width: 700px) {
+  .wrap:has(.game-bottom-nav) { padding: 6px 8px 76px; }
+  .game-bottom-nav { width: 100%; height: 64px; min-height: 64px; max-height: 64px; border-radius: 12px 12px 0 0; }
+  .game-bottom-nav button { padding: 3px 1px; }
+  .game-bottom-nav button span { font-size: .7rem; }
+  .game-bottom-nav button small { font-size: .52rem; }
+  .table { height: clamp(280px, 43vh, 370px); }
+  .table.tall { height: clamp(300px, 46vh, 410px); }
+}
+@media (max-height: 760px) {
+  .table { height: clamp(260px, 42vh, 340px); }
+  .table.tall { height: clamp(280px, 45vh, 370px); }
+  .top h1 { margin-bottom: 4px; }
 }
