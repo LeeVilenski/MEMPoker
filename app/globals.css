@@ -901,3 +901,44 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
   .pname-text { max-width: 64px; }
   .dealer { width: 17px; height: 17px; font-size: .55rem; }
 }
+
+/* ---------- Plain-English coach card ---------- */
+.coach-card {
+  --cc: var(--good);
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-left: 4px solid var(--cc);
+  border-radius: 10px;
+  background: rgba(255,255,255,.04);
+  text-align: left;
+}
+.coach-card.close { --cc: var(--gold); }
+.coach-card.small-mistake { --cc: var(--warn); }
+.coach-card.mistake { --cc: var(--bad); }
+.cc-head { display: flex; align-items: center; gap: 10px; }
+.cc-icon {
+  display: grid; place-items: center; flex: 0 0 28px;
+  width: 28px; height: 28px; border-radius: 50%;
+  background: color-mix(in srgb, var(--cc) 22%, transparent);
+  color: var(--cc); font-weight: 900; font-size: .95rem;
+}
+.cc-when { display: block; color: var(--muted); font-size: .7rem; margin-bottom: 1px; }
+.cc-headline { font-size: 1rem; line-height: 1.25; }
+.cc-rows { display: grid; gap: 8px; margin: 0; }
+.cc-rows > div { display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: baseline; }
+.cc-rows dt { color: var(--muted); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+.cc-rows dd { margin: 0; font-size: .9rem; line-height: 1.45; }
+.cc-tip { padding: 8px 10px; margin: 0 -4px; border-radius: 8px; background: rgba(232,193,90,.1); }
+.cc-tip dt { color: var(--gold); }
+.cc-tip dd { font-weight: 600; }
+.coach-card-fallback { margin: 0; line-height: 1.5; }
+.result .coach-card { max-width: 640px; margin: 6px auto 0; width: 100%; }
+@media (max-width: 700px) {
+  .cc-rows > div { grid-template-columns: 1fr; gap: 2px; }
+  .coach-card { padding: 10px 11px; }
+  .cc-headline { font-size: .92rem; }
+  .cc-rows dd { font-size: .85rem; }
+}
+.coaching-cards { display:grid; gap:10px; margin:10px 0; }

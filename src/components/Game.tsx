@@ -10,6 +10,8 @@ import { TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPa
 import { useSession } from "@/game/useSession";
 import { download, exportJson, exportText } from "@/lib/export";
 import { Controls } from "./Controls";
+import { CoachCard } from "./CoachCard";
+import { keyDecision } from "@/ai/coach";
 import { HandLog } from "./HandLog";
 import { ReviewViewer } from "./ReviewViewer";
 import { Setup } from "./Setup";
@@ -88,6 +90,7 @@ export default function Game() {
   const review = session.reviews[hand.config.handNumber];
   const completed = [...session.match.hands].reverse();
   const simple = session.settings.explain !== "detailed";
+  const keyOf = (r: import("@/ai/coach").HandReview) => keyDecision(r);
   const summaryOf = (r?: { summary: string; plainSummary?: string }) => (r ? (simple && r.plainSummary ? r.plainSummary : r.summary) : "");
 
   const exportInput = () => ({
@@ -203,6 +206,7 @@ export default function Game() {
                   {hand.result!.net[HERO_ID] > 0 ? `You won ${hand.result!.net[HERO_ID]}` : hand.result!.net[HERO_ID] < 0 ? `You lost ${-hand.result!.net[HERO_ID]}` : "No change"}
                 </p>
                 {review ? <p className="coach-summary">🎓 {summaryOf(review)}</p> : <p className="muted">Coach is reviewing…</p>}
+                {review && simple && keyOf(review) && <CoachCard d={keyOf(review)!} showStreet />}
                 <div className="row">
                   <button className="small" onClick={() => setViewing(hand.config.handNumber)}>Review hand</button>
                   {heroBust(session) ? <button onClick={g.rebuy}>Rebuy &amp; continue</button> : <button onClick={g.nextHand}>Next hand</button>}
@@ -255,7 +259,14 @@ export default function Game() {
                     </summary>
                     <div className="coaching-hand-content">
                       {r ? (
-                        <p className="coach-summary">{summaryOf(r)}</p>
+                        <>
+                          <p className="coach-summary">{summaryOf(r)}</p>
+                          {simple ? (
+                            <div className="coaching-cards">
+                              {r.decisions.map((d) => <CoachCard key={d.logIndex} d={d} showStreet />)}
+                            </div>
+                          ) : null}
+                        </>
                       ) : <p className="muted">The coach is preparing its review for this hand…</p>}
                       <button className="small" onClick={() => setViewing(h.config.handNumber)}>Open full hand review →</button>
                     </div>
