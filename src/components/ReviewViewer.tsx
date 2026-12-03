@@ -8,6 +8,7 @@ import { applyAction, potSize, startHand } from "@/engine/game";
 import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
 import type { SeatInfo } from "@/game/session";
 import { Table } from "./Table";
+import { CoachText } from "./CoachText";
 
 type ActionEntry = Extract<LogEntry, { kind: "action" }>;
 
@@ -55,10 +56,10 @@ function ThoughtView({ t, coach, took, bare = false }: { t: Thought; coach?: Dec
         <div className={`coach ${coach.verdict}`}>
           <span className="verdict">{VERDICT_LABELS[coach.verdict]}</span>
           {coach.verdict !== "good" && <span className="best"> · better: {coach.best}</span>}
-          <div>{coach.note}</div>
+          <CoachText>{coach.note}</CoachText>
         </div>
       )}
-      {!bare && !coach && <p className="why">🤖 {t.summary}</p>}
+      {!bare && !coach && <div className="why"><span aria-hidden="true">🤖 </span><CoachText>{t.summary}</CoachText></div>}
 
       <h4>
         Hand: {t.myCards} {t.myHand ? `· ${t.myHand}` : ""} {t.street !== "preflop" && (t.inPosition ? "· in position" : "· out of position")}
@@ -211,7 +212,7 @@ export function ReviewViewer({
           </div>
           {review ? (
             <>
-              <p className="review-lead">{simple && review.plainSummary ? review.plainSummary : review.summary}</p>
+              <CoachText className="review-lead">{simple && review.plainSummary ? review.plainSummary : review.summary}</CoachText>
               <div className="review-scoreline">
                 <div><b>{goodCount}</b><span>Good decisions</span></div>
                 <div><b>{improveCount}</b><span>To work on</span></div>
@@ -277,10 +278,10 @@ export function ReviewViewer({
                 {coach ? (
                   <>
                     <span className={`verdict-pill ${coach.verdict}`}>{VERDICT_LABELS[coach.verdict]}</span>
-                    <p>{simple ? coach.plain ?? coach.note : coach.note}</p>
+                    <CoachText>{simple ? coach.plain ?? coach.note : coach.note}</CoachText>
                     {coach.verdict !== "good" && <div className="review-better"><b>Better choice</b><span>{coach.best}</span></div>}
                   </>
-                ) : <p>{thought.plain ?? thought.summary}</p>}
+                ) : <CoachText>{thought.plain ?? thought.summary}</CoachText>}
                 <button className="small ghost" onClick={() => setSection("maths")}>See the reasoning and maths →</button>
               </div>
             ) : <p className="muted">No stored coaching notes for this action.</p>
