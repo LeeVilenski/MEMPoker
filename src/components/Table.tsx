@@ -88,7 +88,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
         const chipY = y + (50 - y) * 0.42;
         const isBtn = i === hand.config.buttonIndex;
         // Dealer disc sits beside the seat, towards the centre (to the side for the bottom seat).
-        const bottom = y > 80;
+        const bottom = y >= 70;
         const btnX = bottom ? x + 22 : x + (50 - x) * 0.3 + (x < 50 ? 5 : -5);
         const btnY = bottom ? y - 4 : y + (50 - y) * 0.3;
         const showStreetBet = p.committedStreet > 0 && !hand.isComplete;
