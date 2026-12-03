@@ -29,8 +29,9 @@ function SessionLearningPanel({ reviews }: { reviews: Record<number, import("@/a
   const pct = Math.round((good / decisions.length) * 100);
 
   return (
-    <section className="panel learning-panel">
-      <h2>What you're learning across this session</h2>
+    <details className="panel learning-panel">
+      <summary>Session learning · {Object.keys(reviews).length} hands reviewed</summary>
+      <div className="learning-panel-content">
       <div className="learning-stats">
         <div><b>{Object.keys(reviews).length}</b><span>hands reviewed</span></div>
         <div><b>{decisions.length}</b><span>decisions assessed</span></div>
@@ -42,7 +43,8 @@ function SessionLearningPanel({ reviews }: { reviews: Record<number, import("@/a
         <p>No repeated decision leak is showing yet. Keep reviewing; a larger sample makes patterns more meaningful.</p>
       )}
       <p className="muted tiny">These are coaching estimates, not a score of how lucky you were. A sound decision can lose a pot.</p>
-    </section>
+      </div>
+    </details>
   );
 }
 
