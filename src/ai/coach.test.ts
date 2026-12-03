@@ -95,14 +95,11 @@ describe("coach reads big preflop shoves as strong", () => {
 });
 
 describe("plain-English coaching", () => {
-  it("explains whose range equity is measured against and shows the pot-odds arithmetic", () => {
+  it("says whose likely hands the win chance is measured against", () => {
     const r = reviewHand(riverFacingBet("Jh Th", 200, { type: "call" }), "human");
     const river = r.decisions.at(-1)!;
-    expect(river.plain).toMatch(/Bot.*estimated to have/);
-    expect(river.plain).toMatch(/range of possible hands inferred from the betting/i);
-    expect(river.plain).toMatch(/against Bot's estimated range/i);
-    expect(river.plain).toMatch(/pot is .* costs .* to call/i);
-    expect(river.plain).toMatch(/÷ .* = .*%/);
+    expect(river.plain).toMatch(/^Bot .*they're likely to have/);
+    expect(river.plain).toMatch(/you'd win .* against the hands they're likely to have/);
     expect(river.thought.context?.callAmount).toBeGreaterThan(0);
     expect(river.thought.context?.pot).toBeGreaterThan(0);
   });
