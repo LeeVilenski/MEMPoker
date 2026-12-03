@@ -433,8 +433,12 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .wrap:has(.game-bottom-nav) { padding-bottom: 104px; }
 .game-bottom-nav {
   position: fixed;
-  left: 50%;
+  top: auto;
+  right: auto;
   bottom: 0;
+  height: auto;
+  max-height: 90px;
+  left: 50%;
   transform: translateX(-50%);
   width: min(1000px, calc(100% - 24px));
   margin: 0;
