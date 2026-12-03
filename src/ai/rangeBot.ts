@@ -413,7 +413,7 @@ export function createRangeBot(
   };
 }
 
-function summarisePlain(t: Thought, pick: OptionEval): string {
+export function summarisePlain(t: Thought, pick: OptionEval): string {
   const out: string[] = [];
   const read = t.reads.find((r) => r.steps.length) ?? t.reads[0];
   if (read) out.push(`I thought ${read.name === "You" ? "you" : read.name} had ${likelyHands(read.breakdown)}.`);
