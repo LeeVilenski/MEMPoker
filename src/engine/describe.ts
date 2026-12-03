@@ -6,7 +6,7 @@ const cards = (cs: Card[]) => cs.map(prettyCard).join(" ");
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const STREET: Record<string, string> = { flop: "Flop", turn: "Turn", river: "River", preflop: "Preflop" };
 
-export function describeEntry(e: LogEntry, state: Pick<HandState, "players">): string {
+export function describeEntry(e: LogEntry, state: Pick<HandState, "players" | "config">): string {
   const who = (id: string) => {
     const p = state.players.find((x) => x.id === id)!;
     return `${p.name} (${p.position})`;
@@ -26,7 +26,9 @@ export function describeEntry(e: LogEntry, state: Pick<HandState, "players">): s
         case "bet":
           return `${who(e.playerId)} bets ${e.to} (${pct(e.potFraction ?? 0)} pot)${allIn}`;
         case "raise":
-          return `${who(e.playerId)} raises to ${e.to} (${pct(e.potFraction ?? 0)} pot)${allIn}`;
+          return e.street === "preflop"
+            ? `${who(e.playerId)} raises to ${e.to} (${+(e.to / state.config.bigBlind).toFixed(1)} BB)${allIn}`
+            : `${who(e.playerId)} raises to ${e.to} (${pct(e.potFraction ?? 0)} pot)${allIn}`;
       }
       return "";
     }

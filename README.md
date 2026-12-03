@@ -6,12 +6,11 @@ See [PLAN.md](PLAN.md) for the full project plan.
 
 ## Status
 
-- [x] **Phase 1: Engine.** Heads-up and multi-way No-Limit Hold'em, hand evaluator, side pots, hand history, playable table vs a placeholder bot
+- [x] **Phase 1: Engine.** No-Limit Hold'em for 2–9 players, hand evaluator, side pots, hand history
 - [x] **Phase 2: Range-based AI.** Reads your range from your actions, EV-based decisions with fold equity, seeded mixing, explanations
-- [x] **Coach + export** (pulled forward from phase 3): post-hand review of every decision you made, and session export as text/JSON
-- [ ] Phase 3: Full step-through review screen
-- [ ] Phase 4: Player modelling and personalities
-- [ ] Phase 5: Full ring, up to 9 players (engine and AI already support 2–9)
+- [x] **Phase 3: Review.** Coach verdicts on every decision you make, a step-through replay of each hand with range/equity/EV charts, and session export (text for AI analysis, or JSON)
+- [x] **Phase 4: Personalities and learning.** Five bot styles; a tracker that learns every player's tendencies from public information and feeds them back into how the bots (and the coach) read them
+- [x] **Phase 5: Full ring.** Choose 2–9 players; mobile oval table with HUD stats, last-action labels and dealer button
 
 ## Running it
 
@@ -39,7 +38,11 @@ npm test         # engine + bot tests
 | `src/ai/rangeBot.ts` | The bot: equity, fold equity, EV per option, seeded mixing, reasoning |
 | `src/ai/coach.ts` | Reviews your decisions from your seat after each hand |
 | `src/lib/export.ts` | Session export (readable text for AI analysis, and JSON) |
-| `src/components/PokerTable.tsx` | Playable table UI |
+| `src/ai/profiles.ts` | Bot personalities and how to beat each one |
+| `src/ai/tracker.ts` | Learns VPIP/PFR/aggression/fold-to-bet/showdown bluffs → opponent models |
+| `src/ai/worker.ts`, `service.ts`, `src/lib/aiClient.ts` | Runs the AI in a Web Worker (main-thread fallback) |
+| `src/game/session.ts`, `useSession.ts` | Session state, bot turn loop, rebuys, localStorage save/resume |
+| `src/components/` | Setup, Table, Controls, HandLog, ReviewViewer, StatsPanel, Game |
 
 ## Fair-play guarantees
 
@@ -56,4 +59,16 @@ npm test         # engine + bot tests
 3. **Values each option.** Calls use pot odds. Bets use predicted fold equity (from the same model it reads you with) plus equity when called.
 4. **Mixes.** It picks between near-equal options at random (seeded), so it isn't predictable, but it doesn't make big mistakes on purpose.
 
-By default it assumes you bluff a little less than a perfectly balanced player, so well-sized bluffs can work. Phase 4 will learn your real tendencies from showdowns.
+By default it assumes you bluff a little less than a perfectly balanced player, so well-sized bluffs can work. As you play, the tracker updates that: get caught bluffing the river and your big bets lose credibility; fold to bets a lot and you'll get bluffed more. The "How the table reads you" panel shows what it has learned.
+
+## Bot styles
+
+| Style | Plays like | How to beat them |
+|---|---|---|
+| Solid Reg | Tight-aggressive, standard ranges | Hard to exploit; don't over-bluff |
+| Rock | Very tight, rarely bluffs | Steal blinds; believe their big bets |
+| LAG | Loose-aggressive pressure | Call down lighter; 3-bet strong hands |
+| Calling Station | Limps and calls too much | Never bluff; value-bet bigger |
+| Maniac | Bets and raises constantly | Trap: check-call good hands |
+
+Styles can be hidden at setup, so you can practise working them out from the HUD and their play, then reveal them.

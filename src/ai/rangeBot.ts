@@ -32,10 +32,16 @@ export interface BotProfile {
   name: string;
   /** Multiplies opening widths. */
   looseness: number;
-  /** Bonus/penalty to betting options, in pot-fractions of EV. */
+  /** Preference for any bet/raise, in units of 5% of the pot. */
   aggression: number;
   /** Softmax temperature as a fraction of the pot: higher = more mixing. */
   temperature: number;
+  /** Preference for calling, as a fraction of the pot (stations > 0, rocks < 0). */
+  callBias?: number;
+  /** Preference for bets/raises that are mostly bluffs (equity when called < 45%). */
+  bluffBias?: number;
+  /** Chance of limping instead of raising with an opening hand. */
+  limpRate?: number;
 }
 
 export const SOLID_REG: BotProfile = { name: "Solid Reg", looseness: 1, aggression: 0, temperature: 0.025 };
@@ -47,6 +53,8 @@ export interface OptionEval {
   probability: number;
   foldEquity?: number;
   equityWhenCalled?: number;
+  /** EV plus the bot's style preferences; what it actually chooses by. */
+  score?: number;
 }
 
 export interface OpponentSummary {
@@ -160,10 +168,14 @@ export function createRangeBot(
         const pOpen = sig((s - (1 - width)) / 0.02);
         let action: PlayerAction;
         let why: string;
-        if (legal.canRaise && rng() < pOpen) {
+        const limp = legal.canCall && rng() < (profile.limpRate ?? 0);
+        if (legal.canRaise && rng() < pOpen && !limp) {
           const to = clampTo((me.position === "SB" && !headsUp ? 3 : 2.5) * bb + bb * limpers);
           action = { type: "raise", to };
           why = `Unopened pot from ${me.position}. I open about ${pct(width)} of hands here and ${COMBO_CLASS[myCombo]} is ${pctile}.`;
+        } else if (limp && rng() < pOpen) {
+          action = { type: "call" };
+          why = `${COMBO_CLASS[myCombo]} (${pctile}) is good enough to play from ${me.position}, and I like to see flops cheaply.`;
         } else if (limpers > 0 && s > 1 - width * 1.4 && toCall <= bb) {
           action = { type: "call" };
           why = `${COMBO_CLASS[myCombo]} (${pctile}) isn't strong enough to raise over the limp, but it's cheap to see a flop.`;
@@ -282,7 +294,6 @@ export function createRangeBot(
         const R = committedAllIn || street === "river" ? 1 : realization;
         const potIfCalled = pot + X + (callProb > 0 ? extraIfCalled / callProb : 0);
         let ev = allFold * pot + callProb * (eqCalled * R * potIfCalled - X);
-        ev += profile.aggression * pot * 0.05;
         options.push({
           label: labelFor({ type: legal.canBet ? "bet" : "raise", to }, toCall),
           action: legal.canBet ? { type: "bet", to } : { type: "raise", to },
@@ -293,10 +304,21 @@ export function createRangeBot(
         });
       }
 
-      // Softmax mixing over EV.
+      // Style preferences on top of EV (zero for the solid profile).
+      for (const o of options) {
+        let bias = 0;
+        if (o.action.type === "call") bias += (profile.callBias ?? 0) * pot;
+        if (o.action.type === "bet" || o.action.type === "raise") {
+          bias += profile.aggression * pot * 0.05;
+          if ((o.equityWhenCalled ?? 1) < 0.45) bias += (profile.bluffBias ?? 0) * pot;
+        }
+        o.score = o.ev + bias;
+      }
+
+      // Softmax mixing over score.
       const T = Math.max(bb, pot) * profile.temperature;
-      const best = Math.max(...options.map((o) => o.ev));
-      const ws = options.map((o) => Math.exp((o.ev - best) / T));
+      const best = Math.max(...options.map((o) => o.score!));
+      const ws = options.map((o) => Math.exp((o.score! - best) / T));
       const sum = ws.reduce((a, b) => a + b, 0);
       options.forEach((o, i) => (o.probability = ws[i] / sum));
       let x = rng();
@@ -338,7 +360,14 @@ function summarise(t: Thought, pick: OptionEval): string {
     parts.push(`I expect a fold ${pct(pick.foldEquity)} of the time, and ${pct(pick.equityWhenCalled ?? 0)} equity when called.`);
   }
   const ranked = [...t.options].sort((a, b) => b.ev - a.ev);
-  if (ranked[0] !== pick) parts.push(`(${ranked[0].label} was slightly higher EV; I mix to stay unpredictable.)`);
+  if (ranked[0] !== pick) {
+    const styleDriven = (pick.score ?? pick.ev) - pick.ev > 0.001 || (ranked[0].score ?? ranked[0].ev) < ranked[0].ev - 0.001;
+    parts.push(
+      styleDriven
+        ? `(${ranked[0].label} rated higher on EV, but this suits how I play.)`
+        : `(${ranked[0].label} was slightly higher EV; I mix to stay unpredictable.)`,
+    );
+  }
   parts.push(`${pick.label}.`);
   return parts.join(" ");
 }

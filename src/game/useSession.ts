@@ -1,0 +1,122 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PROFILES } from "@/ai/profiles";
+import { modelsFor, trackHands } from "@/ai/tracker";
+import { commitToSeed } from "@/engine/cards";
+import { publicView } from "@/engine/game";
+import type { PlayerAction } from "@/engine/types";
+import { ai } from "@/lib/aiClient";
+import {
+  applyMove,
+  createSession,
+  HERO_ID,
+  loadSession,
+  nextHand as dealNext,
+  rebuyHero,
+  saveSession,
+  type Session,
+  type Settings,
+} from "./session";
+
+const DELAY = { normal: 650, fast: 250, watching: 120 };
+
+export function useSession() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const reviewing = useRef(new Set<number>());
+
+  // Load a saved session once on the client.
+  useEffect(() => {
+    setSession(loadSession());
+    setLoaded(true);
+  }, []);
+
+  // Save (debounced).
+  useEffect(() => {
+    if (!loaded) return;
+    const t = setTimeout(() => saveSession(session), 300);
+    return () => clearTimeout(t);
+  }, [session, loaded]);
+
+  const handsPlayed = session?.match.hands.length ?? 0;
+  const tableSize = session?.settings.players ?? 2;
+  const stats = useMemo(() => trackHands(session?.match.hands ?? []), [handsPlayed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const models = useMemo(() => modelsFor(session?.match.hands ?? [], tableSize), [handsPlayed, tableSize]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Bot turns.
+  const hand = session?.hand ?? null;
+  useEffect(() => {
+    if (!session || !hand || hand.isComplete || hand.toAct === null) return;
+    const actor = hand.players[hand.toAct];
+    if (actor.isHuman) return;
+    const seat = session.seats.find((x) => x.id === actor.id)!;
+    const hero = hand.players.find((p) => p.id === HERO_ID);
+    const watching = !hero || hero.folded || hero.allIn;
+    const delay = watching ? DELAY.watching : DELAY[session.settings.speed];
+    let cancelled = false;
+    const started = Date.now();
+    ai.decide({
+      type: "decide",
+      profile: PROFILES[seat.profile ?? "tag"].profile,
+      seed: seat.seed ?? seat.id,
+      view: publicView(hand, actor.id),
+      models,
+    })
+      .then((d) => {
+        const wait = Math.max(0, delay - (Date.now() - started));
+        setTimeout(() => {
+          if (cancelled) return;
+          setSession((s) => (s && s.hand === hand ? applyMove(s, d.action, d.thought) : s));
+        }, wait);
+      })
+      .catch((err) => console.error("Bot decision failed", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [hand]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Coach review when a hand finishes.
+  useEffect(() => {
+    if (!hand?.isComplete) return;
+    const n = hand.config.handNumber;
+    if (session?.reviews[n] || reviewing.current.has(n)) return;
+    reviewing.current.add(n);
+    ai.review({ type: "review", hand, heroId: HERO_ID, models })
+      .then((r) => setSession((s) => (s ? { ...s, reviews: { ...s.reviews, [n]: r } } : s)))
+      .catch((err) => console.error("Review failed", err))
+      .finally(() => reviewing.current.delete(n));
+  }, [hand]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const start = useCallback((settings: Settings) => {
+    const s = createSession(settings);
+    reviewing.current.clear();
+    setSession(s);
+    commitToSeed(s.match.seed).then((c) => setSession((x) => (x && x.match.seed === s.match.seed ? { ...x, commitment: c } : x)));
+  }, []);
+
+  const act = useCallback((a: PlayerAction) => {
+    setSession((s) => {
+      if (!s?.hand || s.hand.toAct === null || s.hand.players[s.hand.toAct].id !== HERO_ID) return s;
+      try {
+        return applyMove(s, a);
+      } catch (err) {
+        console.error(err);
+        return s;
+      }
+    });
+  }, []);
+
+  return {
+    loaded,
+    session,
+    stats,
+    models,
+    start,
+    act,
+    nextHand: () => setSession((s) => (s ? dealNext(s) : s)),
+    rebuy: () => setSession((s) => (s ? rebuyHero(s) : s)),
+    revealSeed: () => setSession((s) => (s ? { ...s, seedRevealed: true } : s)),
+    quit: () => setSession(null),
+  };
+}

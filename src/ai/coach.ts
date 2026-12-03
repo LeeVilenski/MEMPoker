@@ -10,6 +10,7 @@
 import { prettyCard } from "@/engine/cards";
 import { applyAction, publicView, startHand } from "@/engine/game";
 import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
+import type { OpponentModel } from "./likelihood";
 import { createRangeBot, SOLID_REG, type OptionEval, type Thought } from "./rangeBot";
 
 export type Verdict = "good" | "close" | "small-mistake" | "mistake";
@@ -173,9 +174,13 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
   return { logIndex, street, took: mine.label, best: best.label, evLoss: loss, verdict, note: lines.join(" "), thought: t };
 }
 
-export function reviewHand(hand: HandState, heroId: string): HandReview {
+/**
+ * `models`: what's been learned about the other players (public info only),
+ * so the coach reads a known maniac differently from a known rock.
+ */
+export function reviewHand(hand: HandState, heroId: string, models: Record<string, OpponentModel> = {}): HandReview {
   const bb = hand.config.bigBlind;
-  const coach = createRangeBot(SOLID_REG, `coach-${hand.config.handNumber}`);
+  const coach = createRangeBot(SOLID_REG, `coach-${hand.config.handNumber}`, () => models);
   let s = startHand(hand.config, { deck: hand.initialDeck });
   const decisions: DecisionReview[] = [];
 

@@ -19,6 +19,10 @@ export interface ExportInput {
   botReasons: Record<number, Record<number, string>>;
   reviews: Record<number, HandReview>;
   seedRevealed: boolean;
+  /** Optional lines describing the opponents (e.g. names and styles). */
+  opponents?: string[];
+  /** Rebuys per player id. */
+  rebuys?: Record<string, number>;
 }
 
 function heroStats(hands: HandState[], heroId: string) {
@@ -36,7 +40,7 @@ function heroStats(hands: HandState[], heroId: string) {
   return { vpip, pfr, net, showdowns };
 }
 
-export function exportText({ match, heroId, botReasons, reviews, seedRevealed }: ExportInput): string {
+export function exportText({ match, heroId, botReasons, reviews, seedRevealed, opponents, rebuys }: ExportInput): string {
   const hands = match.hands;
   const bb = match.bigBlind;
   const st = heroStats(hands, heroId);
@@ -50,13 +54,15 @@ export function exportText({ match, heroId, botReasons, reviews, seedRevealed }:
   out.push("'Coach' notes judge each of my decisions using only what I could see at the time.");
   out.push("");
   out.push(`Exported: ${new Date().toISOString()}`);
-  out.push(`Blinds: ${match.smallBlind}/${bb} · Starting stacks: ${hands[0]?.players.map((p) => `${p.name} ${p.startingStack}`).join(", ") ?? "-"}`);
+  out.push(`Blinds: ${match.smallBlind}/${bb} · Players: ${match.seats.length}`);
   out.push(`Hands played: ${hands.length}`);
   out.push(
     `My stats: net ${st.net >= 0 ? "+" : ""}${st.net} chips (${(st.net / bb).toFixed(1)} BB) · VPIP ${Math.round((st.vpip / n) * 100)}% · PFR ${Math.round((st.pfr / n) * 100)}% · went to showdown ${st.showdowns}`,
   );
   out.push(`Coach verdicts on my decisions: ${Object.entries(verdictCounts).map(([k, v]) => `${VERDICT_LABELS[k as keyof typeof VERDICT_LABELS]} ${v}`).join(", ") || "-"}`);
   if (seedRevealed || match.isOver) out.push(`Deck seed (for verification): ${match.seed}`);
+  if (opponents?.length) out.push(`Opponents: ${opponents.join("; ")}`);
+  if (rebuys?.[heroId]) out.push(`My rebuys: ${rebuys[heroId]}`);
 
   for (const h of hands) {
     const me = h.players.find((p) => p.id === heroId)!;

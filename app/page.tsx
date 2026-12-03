@@ -1,5 +1,5 @@
-import PokerTable from "@/components/PokerTable";
+import Game from "@/components/Game";
 
 export default function Home() {
-  return <PokerTable />;
+  return <Game />;
 }

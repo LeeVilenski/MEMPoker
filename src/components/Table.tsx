@@ -1,0 +1,119 @@
+"use client";
+
+import { PROFILES } from "@/ai/profiles";
+import type { PlayerStats } from "@/ai/tracker";
+import { potSize } from "@/engine/game";
+import type { HandState, LogEntry } from "@/engine/types";
+import type { SeatInfo } from "@/game/session";
+import { CardView, EmptySlot } from "./CardView";
+
+interface Props {
+  hand: HandState;
+  heroId: string;
+  seats: SeatInfo[];
+  /** Whether to show a player's hole cards. */
+  reveal: (playerId: string) => boolean;
+  stats?: Record<string, PlayerStats>;
+  showStyles?: boolean;
+  hud?: boolean;
+  /** Player to highlight as acting (defaults to whoever is to act). */
+  highlightId?: string | null;
+}
+
+const ACTION_WORDS: Record<string, string> = { fold: "Fold", check: "Check", call: "Call", bet: "Bet", raise: "Raise" };
+
+function lastActions(hand: HandState): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of hand.log as LogEntry[]) {
+    if (e.kind === "street") {
+      // New street: clear everything except folds and all-ins.
+      for (const k of Object.keys(out)) if (out[k] !== "Fold" && out[k] !== "All-in") delete out[k];
+    }
+    if (e.kind !== "action") continue;
+    const word = e.isAllIn ? "All-in" : ACTION_WORDS[e.action];
+    out[e.playerId] = e.action === "bet" || e.action === "raise" ? `${word} ${e.to}` : e.action === "call" ? `Call ${e.amount}` : word;
+    if (e.isAllIn) out[e.playerId] = "All-in";
+  }
+  return out;
+}
+
+export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, highlightId }: Props) {
+  const n = hand.players.length;
+  const heroIdx = Math.max(0, hand.players.findIndex((p) => p.id === heroId));
+  const acting = highlightId !== undefined ? highlightId : hand.toAct !== null ? hand.players[hand.toAct].id : null;
+  const labels = lastActions(hand);
+  const pot = potSize(hand);
+  const winners = new Set(hand.result?.pots.flatMap((p) => p.winners) ?? []);
+  const tall = n > 6;
+
+  const place = (i: number) => {
+    const k = (i - heroIdx + n) % n;
+    const angle = Math.PI / 2 + (k * 2 * Math.PI) / n;
+    return { x: 50 + 42 * Math.cos(angle), y: 50 + 40 * Math.sin(angle) };
+  };
+
+  return (
+    <div className={`table ${tall ? "tall" : ""}`}>
+      <div className="felt-oval" />
+      <div className="center">
+        <div className="board">
+          {[0, 1, 2, 3, 4].map((i) => (hand.board[i] ? <CardView key={i} card={hand.board[i]} /> : <EmptySlot key={i} />))}
+        </div>
+        <div className="pot">Pot {pot}</div>
+      </div>
+
+      {hand.players.map((p, i) => {
+        const { x, y } = place(i);
+        const info = seats.find((s) => s.id === p.id);
+        const isHero = p.id === heroId;
+        const st = stats?.[p.id];
+        const chipX = x + (50 - x) * 0.42;
+        const chipY = y + (50 - y) * 0.42;
+        const isBtn = i === hand.config.buttonIndex;
+        // Dealer disc sits beside the seat, towards the centre (to the side for the bottom seat).
+        const bottom = y > 80;
+        const btnX = bottom ? x + 22 : x + (50 - x) * 0.3 + (x < 50 ? 5 : -5);
+        const btnY = bottom ? y - 4 : y + (50 - y) * 0.3;
+        const showStreetBet = p.committedStreet > 0 && !hand.isComplete;
+        return (
+          <div key={p.id}>
+            <div
+              className={`pseat ${isHero ? "hero" : ""} ${acting === p.id ? "acting" : ""} ${p.folded ? "folded" : ""} ${hand.isComplete && winners.has(p.id) ? "winner" : ""}`}
+              style={{ left: `${x}%`, top: `${y}%` }}
+            >
+              <div className="pcards">
+                {p.holeCards.map((c, j) => (
+                  <CardView key={j} card={c} hidden={!isHero && !reveal(p.id)} size={isHero ? "md" : "sm"} />
+                ))}
+              </div>
+              <div className="pinfo">
+                <div className="pname">
+                  {p.name}
+                  <span className="badge">{p.position}</span>
+                </div>
+                <div className="pstack">{p.stack}</div>
+                {showStyles && info?.profile && <div className="pstyle">{PROFILES[info.profile].label}</div>}
+                {hud && !isHero && st && st.hands > 0 && (
+                  <div className="phud" title="VPIP / PFR · hands">
+                    {Math.round((st.vpip / st.hands) * 100)}/{Math.round((st.pfr / st.hands) * 100)} · {st.hands}
+                  </div>
+                )}
+              </div>
+              {labels[p.id] && <div className={`plast ${labels[p.id] === "Fold" ? "fold" : ""}`}>{labels[p.id]}</div>}
+            </div>
+            {showStreetBet && (
+              <div className="pchip" style={{ left: `${chipX}%`, top: `${chipY}%` }}>
+                {p.committedStreet}
+              </div>
+            )}
+            {isBtn && (
+              <div className="dealer" style={{ left: `${btnX}%`, top: `${btnY}%` }}>
+                D
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

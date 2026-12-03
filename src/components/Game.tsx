@@ -1,0 +1,239 @@
+"use client";
+
+import { useState } from "react";
+import { PROFILES } from "@/ai/profiles";
+import type { Thought } from "@/ai/rangeBot";
+import { prettyCard } from "@/engine/cards";
+import { HERO_ID, heroBust, SMALL_BLIND } from "@/game/session";
+import { useSession } from "@/game/useSession";
+import { download, exportJson, exportText } from "@/lib/export";
+import { Controls } from "./Controls";
+import { HandLog } from "./HandLog";
+import { ReviewViewer } from "./ReviewViewer";
+import { Setup } from "./Setup";
+import { StatsPanel } from "./StatsPanel";
+import { Table } from "./Table";
+
+const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+
+export default function Game() {
+  const g = useSession();
+  const [inSetup, setInSetup] = useState(true);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  if (!g.loaded) return <main className="wrap">Loading…</main>;
+  const session = g.session;
+
+  if (inSetup || !session || !session.hand) {
+    return (
+      <Setup
+        saved={session}
+        onResume={() => setInSetup(false)}
+        onStart={(settings) => {
+          g.start(settings);
+          setInSetup(false);
+          setViewing(null);
+        }}
+      />
+    );
+  }
+
+  const hand = session.hand;
+  const thoughtsFor = (n: number): Record<number, Thought> => session.thoughts[n] ?? {};
+  const actor = hand.toAct !== null ? hand.players[hand.toAct] : null;
+  const hero = hand.players.find((p) => p.id === HERO_ID)!;
+  const myTurn = actor?.id === HERO_ID;
+  const ended = session.seedRevealed;
+  const sessionNet = session.match.hands.reduce((t, h) => t + (h.result?.net[HERO_ID] ?? 0), 0);
+  const shown = new Set(hand.log.filter((e) => e.kind === "showdown").map((e) => (e as { playerId: string }).playerId));
+  const review = session.reviews[hand.config.handNumber];
+  const completed = [...session.match.hands].reverse();
+
+  const exportInput = () => ({
+    match: session.match,
+    heroId: HERO_ID,
+    botReasons: Object.fromEntries(
+      Object.entries(session.thoughts).map(([n, byIdx]) => [n, Object.fromEntries(Object.entries(byIdx).map(([i, t]) => [i, t.summary]))]),
+    ) as Record<number, Record<number, string>>,
+    reviews: session.reviews,
+    seedRevealed: session.seedRevealed,
+    rebuys: session.rebuys,
+    opponents: session.seats
+      .filter((s) => !s.isHuman)
+      .map((s) => (session.settings.showStyles || ended ? `${s.name} (${PROFILES[s.profile ?? "tag"].label})` : s.name)),
+  });
+
+  if (viewing !== null) {
+    const h = session.match.hands.find((x) => x.config.handNumber === viewing);
+    if (h) {
+      return (
+        <main className="wrap">
+          <ReviewViewer
+            hand={h}
+            heroId={HERO_ID}
+            seats={session.seats}
+            thoughts={thoughtsFor(viewing)}
+            review={session.reviews[viewing]}
+            onClose={() => setViewing(null)}
+          />
+        </main>
+      );
+    }
+  }
+
+  const awards = hand.log.filter((e) => e.kind === "award") as Extract<(typeof hand.log)[number], { kind: "award" }>[];
+  const nameOf = (id: string) => hand.players.find((p) => p.id === id)?.name ?? id;
+
+  return (
+    <main className="wrap">
+      <header className="top">
+        <h1>MEMPoker</h1>
+        <span className="muted">
+          #{hand.config.handNumber} · {session.settings.players}-max · {SMALL_BLIND}/{hand.config.bigBlind} ·{" "}
+          <span className={sessionNet > 0 ? "win" : sessionNet < 0 ? "loss" : ""}>
+            {sessionNet >= 0 ? "+" : ""}
+            {(sessionNet / hand.config.bigBlind).toFixed(1)} BB
+          </span>
+        </span>
+      </header>
+
+      <Table
+        hand={hand}
+        heroId={HERO_ID}
+        seats={session.seats}
+        reveal={(id) => shown.has(id)}
+        stats={g.stats}
+        showStyles={session.settings.showStyles}
+        hud={session.settings.hud}
+      />
+
+      <section className="controls">
+        {ended ? (
+          <div className="result">
+            <p className="big">Session ended</p>
+            <button onClick={() => setInSetup(true)}>New session</button>
+          </div>
+        ) : hand.isComplete ? (
+          <div className="result">
+            <p>
+              {awards.map((a, i) => (
+                <span key={i}>
+                  {a.playerId === HERO_ID ? "You win" : `${nameOf(a.playerId)} wins`} {a.amount}
+                  {a.description ? ` with ${a.description}` : ""}
+                  {i < awards.length - 1 ? " · " : ""}
+                </span>
+              ))}
+            </p>
+            <p className={hand.result!.net[HERO_ID] > 0 ? "win" : hand.result!.net[HERO_ID] < 0 ? "loss" : "muted"}>
+              {hand.result!.net[HERO_ID] > 0 ? `You won ${hand.result!.net[HERO_ID]}` : hand.result!.net[HERO_ID] < 0 ? `You lost ${-hand.result!.net[HERO_ID]}` : "No change"}
+            </p>
+            {review ? <p className="coach-summary">🎓 {review.summary}</p> : <p className="muted">Coach is reviewing…</p>}
+            <div className="row">
+              <button className="small" onClick={() => setViewing(hand.config.handNumber)}>
+                Step through
+              </button>
+              {heroBust(session) ? (
+                <button onClick={g.rebuy}>Rebuy &amp; continue</button>
+              ) : (
+                <button onClick={g.nextHand}>Next hand</button>
+              )}
+            </div>
+          </div>
+        ) : myTurn ? (
+          <Controls hand={hand} onAct={g.act} step={SMALL_BLIND} />
+        ) : (
+          <p className="muted waiting">
+            {hero.folded ? "You folded. Watching the rest of the hand…" : actor ? `${actor.name} is thinking…` : ""}
+          </p>
+        )}
+      </section>
+
+      <section className="log">
+        <h2>This hand</h2>
+        <HandLog
+          h={hand}
+          thoughts={hand.isComplete ? thoughtsFor(hand.config.handNumber) : {}}
+          review={hand.isComplete ? review : undefined}
+        />
+      </section>
+
+      <StatsPanel stats={g.stats} seats={session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} />
+
+      {completed.length > 0 && (
+        <section className="log">
+          <h2>Hand history</h2>
+          {completed.map((h) => {
+            const net = h.result!.net[HERO_ID];
+            const me = h.players.find((p) => p.id === HERO_ID)!;
+            const r = session.reviews[h.config.handNumber];
+            const flagged = r?.decisions.filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake").length ?? 0;
+            return (
+              <details key={h.config.handNumber}>
+                <summary>
+                  #{h.config.handNumber} · {me.position} · {me.holeCards.map(prettyCard).join(" ")} ·{" "}
+                  <span className={net > 0 ? "win" : net < 0 ? "loss" : ""}>{net > 0 ? `+${net}` : net}</span>
+                  {flagged > 0 && <span className="flag"> · ⚠ {flagged}</span>}
+                </summary>
+                <button className="small" onClick={() => setViewing(h.config.handNumber)}>
+                  Step through this hand
+                </button>
+                {r && <p className="coach-summary">🎓 {r.summary}</p>}
+                <HandLog h={h} thoughts={thoughtsFor(h.config.handNumber)} review={r} />
+              </details>
+            );
+          })}
+        </section>
+      )}
+
+      {session.match.hands.length > 0 && (
+        <section className="panel">
+          <h2>Export hands</h2>
+          <p className="muted">
+            All {session.match.hands.length} hands with the bots&apos; reasoning and the coach&apos;s notes. Paste or attach the text in a chat with Claude for
+            deeper analysis.
+          </p>
+          <div className="row">
+            <button
+              className="small"
+              onClick={() => {
+                navigator.clipboard?.writeText(exportText(exportInput())).then(() => {
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                });
+              }}
+            >
+              {copied ? "Copied ✓" : "Copy text"}
+            </button>
+            <button className="small" onClick={() => download(`mempoker-${stamp()}.txt`, exportText(exportInput()), "text/plain")}>
+              Download .txt
+            </button>
+            <button className="small" onClick={() => download(`mempoker-${stamp()}.json`, exportJson(exportInput()), "application/json")}>
+              Download .json
+            </button>
+          </div>
+        </section>
+      )}
+
+      <section className="fair muted">
+        <p>
+          Deck commitment (SHA-256): <code>{session.commitment || "…"}</code>
+        </p>
+        {ended ? (
+          <p>
+            Seed: <code>{session.match.seed}</code>. Hash it to check it matches the commitment.
+          </p>
+        ) : (
+          <div className="row">
+            <button className="small ghost" onClick={() => setInSetup(true)}>
+              Table settings
+            </button>
+            <button className="small ghost" onClick={g.revealSeed}>
+              End session &amp; reveal seed
+            </button>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
