@@ -156,7 +156,6 @@ export function ReviewViewer({
   onClose: () => void;
   simple?: boolean;
 }) {
-  const [showMaths, setShowMaths] = useState(!simple);
   const [section, setSection] = useState<"summary" | "decisions" | "replay" | "maths">("summary");
   const allSteps = useMemo(() => buildSteps(hand), [hand]);
   const [mineOnly, setMineOnly] = useState(true);
@@ -170,7 +169,6 @@ export function ReviewViewer({
   const shown = new Set(hand.log.filter((e) => e.kind === "showdown").map((e) => (e as { playerId: string }).playerId));
   const isFinal = !step.entry;
   const actor = step.entry ? hand.players.find((p) => p.id === step.entry!.playerId) : null;
-  const took = step.entry ? describeEntry(step.entry, hand) : "";
   const tookLabel = (() => {
     const e = step.entry;
     if (!e) return "";
