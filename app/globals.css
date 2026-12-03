@@ -1,0 +1,136 @@
+:root {
+  --bg: #0d1f17;
+  --felt: #14553a;
+  --felt-edge: #0b3624;
+  --ink: #eef3ef;
+  --muted: #9fb5a8;
+  --gold: #e8c15a;
+  --red: #d64545;
+  --card: #fbfbf7;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wrap { max-width: 560px; margin: 0 auto; padding: 12px 12px 48px; }
+
+.top { display: flex; align-items: baseline; justify-content: space-between; }
+.top h1 { font-size: 1.25rem; margin: 4px 0 10px; letter-spacing: 0.02em; }
+.muted { color: var(--muted); font-size: 0.85rem; }
+
+.felt {
+  background: radial-gradient(ellipse at center, var(--felt) 0%, var(--felt-edge) 100%);
+  border: 6px solid #3b2a1a;
+  border-radius: 120px / 80px;
+  padding: 18px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+}
+
+.seat {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 2px solid transparent;
+  min-width: 150px;
+  position: relative;
+}
+.seat.acting { border-color: var(--gold); }
+.seat.folded { opacity: 0.45; }
+.seat-head { display: flex; gap: 8px; align-items: center; }
+.name { font-weight: 600; }
+.badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: var(--gold);
+  color: #222;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.stack { font-variant-numeric: tabular-nums; }
+.allin { color: var(--gold); font-weight: 700; font-size: 0.75rem; }
+.chips {
+  position: absolute;
+  right: -46px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #222;
+  border: 2px dashed var(--gold);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+}
+
+.cards, .board { display: flex; gap: 6px; }
+.card {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 58px;
+  border-radius: 6px;
+  background: var(--card);
+  color: #111;
+  font-weight: 700;
+  font-size: 1rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+.card.red { color: var(--red); }
+.card.back {
+  background: repeating-linear-gradient(45deg, #7a1d2b, #7a1d2b 4px, #962636 4px, #962636 8px);
+  border: 2px solid #fff;
+}
+.card.slot { background: rgba(255, 255, 255, 0.07); box-shadow: none; border: 1px dashed rgba(255, 255, 255, 0.2); }
+
+.middle { display: grid; gap: 8px; justify-items: center; }
+.pot { font-weight: 700; color: var(--gold); }
+
+.controls { margin-top: 14px; display: grid; gap: 10px; min-height: 120px; }
+.row { display: flex; gap: 8px; }
+.row > button { flex: 1; }
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 14px 10px;
+  border-radius: 10px;
+  border: none;
+  background: #2b6cb0;
+  color: white;
+  cursor: pointer;
+}
+button:active { transform: translateY(1px); }
+button.fold { background: #6b7280; }
+button.raise { background: #b7791f; }
+button.small { padding: 8px 6px; font-size: 0.85rem; background: #23463a; }
+button.ghost { background: transparent; border: 1px solid var(--muted); color: var(--muted); }
+input[type="range"] { width: 100%; accent-color: var(--gold); }
+.hint { margin: 0; }
+.error { color: #ff8a8a; margin: 0; }
+
+.result { text-align: center; display: grid; gap: 8px; }
+.result p { margin: 0; }
+.big { font-size: 1.2rem; font-weight: 700; color: var(--gold); }
+
+.log { margin-top: 18px; }
+.log h2 { font-size: 1rem; margin: 0 0 6px; }
+.log ol { margin: 0; padding-left: 0; list-style: none; font-size: 0.88rem; line-height: 1.5; }
+.log li.street { color: var(--gold); margin-top: 4px; }
+.why { color: var(--muted); font-size: 0.8rem; padding-left: 6px; border-left: 2px solid var(--gold); margin: 2px 0 4px; }
+details { background: rgba(255, 255, 255, 0.04); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
+summary { cursor: pointer; font-size: 0.9rem; }
+.win { color: #6ee7a0; font-weight: 700; }
+.loss { color: #ff8a8a; font-weight: 700; }
+
+.fair { margin-top: 18px; word-break: break-all; }
+.fair code { font-size: 0.75rem; }
