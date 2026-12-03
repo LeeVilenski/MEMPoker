@@ -157,6 +157,7 @@ export function ReviewViewer({
   simple?: boolean;
 }) {
   const [showMaths, setShowMaths] = useState(!simple);
+  const [section, setSection] = useState<"summary" | "decisions" | "replay" | "maths">("summary");
   const allSteps = useMemo(() => buildSteps(hand), [hand]);
   const [mineOnly, setMineOnly] = useState(true);
   const [revealAll, setRevealAll] = useState(false);
@@ -182,117 +183,145 @@ export function ReviewViewer({
   const biggest = review?.decisions.filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake").sort((a, b) => b.evLoss - a.evLoss)[0];
 
   return (
-    <div className="viewer">
+    <div className="viewer review-workspace">
       <div className="viewer-head">
-        <button className="small ghost" onClick={onClose}>
-          ← Back
+        <button className="small ghost" onClick={onClose}>← Back to table</button>
+        <span>Hand #{hand.config.handNumber}</span>
+      </div>
+
+      <nav className="review-nav" aria-label="Hand review sections">
+        <button className={section === "summary" ? "active" : ""} onClick={() => setSection("summary")}>
+          <span>01</span> Overview
         </button>
-        <span>
-          Hand #{hand.config.handNumber} · step {Math.min(idx, steps.length - 1) + 1}/{steps.length}
-        </span>
-      </div>
+        <button className={section === "decisions" ? "active" : ""} onClick={() => { setSection("decisions"); setMineOnly(true); setIdx(0); }}>
+          <span>02</span> My decisions <small>{review?.decisions.length ?? 0}</small>
+        </button>
+        <button className={section === "replay" ? "active" : ""} onClick={() => { setSection("replay"); setMineOnly(false); setIdx(0); }}>
+          <span>03</span> Hand replay
+        </button>
+        <button className={section === "maths" ? "active" : ""} onClick={() => { setSection("maths"); setMineOnly(true); setIdx(0); }}>
+          <span>04</span> Poker maths
+        </button>
+      </nav>
 
-      <div className="viewer-toggles">
-        <label>
-          <input type="checkbox" checked={mineOnly} onChange={(e) => { setMineOnly(e.target.checked); setIdx(0); }} /> Only my decisions
-        </label>
-        <label>
-          <input type="checkbox" checked={revealAll} onChange={(e) => setRevealAll(e.target.checked)} /> Show everyone&apos;s cards
-        </label>
-      </div>
-
-      {review && (
-        <section className="review-overview" aria-label="Hand coaching summary">
-          <div className="review-overview-head">
-            <b>Your decisions</b>
-            <span>{goodCount} good · {improveCount} to work on · {review.decisions.length} reviewed</span>
+      {section === "summary" && (
+        <section className="review-section">
+          <div className="review-section-title">
+            <div><span className="eyebrow">HAND #{hand.config.handNumber}</span><h2>How did you play?</h2></div>
+            <span className="review-count">{review?.decisions.length ?? 0} decisions</span>
           </div>
-          <p>{simple && review.plainSummary ? review.plainSummary : review.summary}</p>
-          {biggest && (
-            <div className="focus-line">
-              <b>Biggest opportunity:</b> {biggest.street} — {biggest.took} rather than {biggest.best}.
-            </div>
+          {review ? (
+            <>
+              <p className="review-lead">{simple && review.plainSummary ? review.plainSummary : review.summary}</p>
+              <div className="review-scoreline">
+                <div><b>{goodCount}</b><span>Good decisions</span></div>
+                <div><b>{improveCount}</b><span>To work on</span></div>
+                <div><b>{review.decisions.length - goodCount - improveCount}</b><span>Close calls</span></div>
+              </div>
+              {biggest && (
+                <div className="review-focus">
+                  <span className="eyebrow">BIGGEST OPPORTUNITY</span>
+                  <b>{biggest.street} · {biggest.took}</b>
+                  <p> {biggest.best} would have been better. Open My decisions to see why.</p>
+                  <button className="small" onClick={() => {
+                    const target = steps.findIndex((x) => x.logIndex === biggest.logIndex);
+                    setMineOnly(true); setIdx(Math.max(0, target)); setSection("decisions");
+                  }}>Review this decision →</button>
+                </div>
+              )}
+              <h3 className="review-subheading">Your decisions in this hand</h3>
+              <div className="decision-list">
+                {review.decisions.map((d, i) => {
+                  const target = steps.findIndex((x) => x.logIndex === d.logIndex);
+                  return (
+                    <button key={d.logIndex} className="decision-link" onClick={() => { setMineOnly(true); setIdx(Math.max(0, target)); setSection("decisions"); }}>
+                      <span className={`decision-dot ${d.verdict}`}>{i + 1}</span>
+                      <span className="decision-link-copy"><b>{d.street} · {d.took}</b><small>{d.verdict === "good" ? "Good decision" : d.verdict === "close" ? "Close decision" : "Room to improve"}</small></span>
+                      <span className="decision-link-arrow">→</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <p className="muted">The coach review is still being prepared for this hand.</p>
           )}
+          <p className="review-footnote">We assess the decision using the information available at the time — not whether you happened to win the pot.</p>
         </section>
       )}
 
-      <Table
-        hand={step.state}
-        heroId={heroId}
-        seats={seats}
-        reveal={(id) => revealAll || (isFinal && shown.has(id))}
-        highlightId={actor?.id ?? null}
-        simple={simple}
-      />
-
-      <div className="row stepper">
-        <button className="small" disabled={idx === 0} onClick={() => setIdx((i) => Math.max(0, i - 1))}>
-          ◀ Prev
-        </button>
-        <button className="small" disabled={idx >= steps.length - 1} onClick={() => setIdx((i) => Math.min(steps.length - 1, i + 1))}>
-          Next ▶
-        </button>
-      </div>
-      <input type="range" min={0} max={steps.length - 1} value={Math.min(idx, steps.length - 1)} onChange={(e) => setIdx(Number(e.target.value))} aria-label="Step" />
-
-      <div className="viewer-body">
-        {isFinal ? (
-          <>
-            <h3>Result</h3>
-            <ul className="steps">
-              {hand.log
-                .filter((e) => e.kind === "showdown" || e.kind === "award" || e.kind === "uncalled")
-                .map((e, i) => (
-                  <li key={i}>{describeEntry(e, hand)}</li>
-                ))}
-            </ul>
-            {review && <p className="coach-summary">🎓 {simple && review.plainSummary ? review.plainSummary : review.summary}</p>}
-          </>
-        ) : (
-          <>
-            <h3>
-              {step.entry!.street[0].toUpperCase() + step.entry!.street.slice(1)} · pot {potSize(step.state)}
-            </h3>
-            <p className="took">{step.entry ? describeEntry(step.entry, hand, simple) : took}</p>
-            {thought && simple && (
+      {(section === "decisions" || section === "replay") && (
+        <section className="review-section">
+          <div className="review-section-title">
+            <div><span className="eyebrow">{section === "decisions" ? "COACHING" : "TIMELINE"}</span><h2>{section === "decisions" ? "Your decisions" : "Replay the hand"}</h2></div>
+            <span className="review-count">{Math.min(idx + 1, steps.length)} / {steps.length}</span>
+          </div>
+          <div className="viewer-toggles">
+            {section === "replay" && (
               <>
-                {coach ? (
-                  <div className={`coach ${coach.verdict}`}>
-                    <span className="verdict">Coach's verdict: {VERDICT_LABELS[coach.verdict]}</span>
-                    <div className="coach-explanation">{coach.plain ?? coach.note}</div>
-                    {coach.verdict !== "good" && (
-                      <div className="coach-alternative"><b>Better choice:</b> {coach.best}</div>
-                    )}
-                    {coach.evLoss > 0 && <div className="muted tiny">Estimated difference: {coach.evLoss.toFixed(1)} chips. This is an estimate, not a guaranteed result.</div>}
-                  </div>
-                ) : (
-                  <p className="why">🤖 {thought.plain ?? thought.summary}</p>
-                )}
-                <details className="beginner-glossary">
-                  <summary>Quick poker glossary</summary>
-                  <dl>
-                    <dt>Chance to win</dt><dd>How often this hand is expected to win against the opponents' estimated hands.</dd>
-                    <dt>Pot odds</dt><dd>The price of calling compared with the money already in the pot.</dd>
-                    <dt>Opponent's range</dt><dd>The collection of hands they might have. It is an estimate based on their actions, not a known fact.</dd>
-                    <dt>Expected value</dt><dd>The average result of making the same decision many times. A good decision can still lose this hand.</dd>
-                    <dt>Position</dt><dd>How late you act in a betting round. Acting later gives you more information.</dd>
-                  </dl>
-                </details>
-                <button className="small ghost" onClick={() => setShowMaths((x) => !x)}>
-                  {showMaths ? "Hide the maths" : "Show the maths"}
-                </button>
+                <label><input type="checkbox" checked={revealAll} onChange={(e) => setRevealAll(e.target.checked)} /> Show everyone&apos;s cards</label>
               </>
             )}
-            {thought && (!simple || showMaths) ? (
-              <ThoughtView t={thought} coach={coach} took={tookLabel} bare={simple} />
-            ) : thought ? null : (
-              <p className="muted">
-                {actor?.id === heroId ? "Coach review is still loading…" : "Reasoning not stored for this hand (only the most recent hands keep full detail)."}
-              </p>
-            )}
-          </>
-        )}
-      </div>
+          </div>
+          <div className="review-table-wrap">
+            <Table hand={step.state} heroId={heroId} seats={seats}
+              reveal={(id) => revealAll || (isFinal && shown.has(id))}
+              highlightId={actor?.id ?? null} simple={simple} />
+          </div>
+          <div className="review-step-meta">
+            <b>{isFinal ? "Result" : `${step.entry!.street[0].toUpperCase() + step.entry!.street.slice(1)} · pot ${potSize(step.state)}`}</b>
+            {!isFinal && <span>{describeEntry(step.entry!, hand, simple)}</span>}
+          </div>
+          {section === "decisions" && (
+            thought ? (
+              <div className="decision-coaching">
+                {coach ? (
+                  <>
+                    <span className={`verdict-pill ${coach.verdict}`}>{VERDICT_LABELS[coach.verdict]}</span>
+                    <p>{simple ? coach.plain ?? coach.note : coach.note}</p>
+                    {coach.verdict !== "good" && <div className="review-better"><b>Better choice</b><span>{coach.best}</span></div>}
+                  </>
+                ) : <p>{thought.plain ?? thought.summary}</p>}
+                <button className="small ghost" onClick={() => setSection("maths")}>See the reasoning and maths →</button>
+              </div>
+            ) : <p className="muted">No stored coaching notes for this action.</p>
+          )}
+          {section === "replay" && isFinal && (
+            <ul className="steps">{hand.log.filter((e) => e.kind === "showdown" || e.kind === "award" || e.kind === "uncalled").map((e, i) => <li key={i}>{describeEntry(e, hand)}</li>)}</ul>
+          )}
+          <div className="review-pager">
+            <button className="small" disabled={idx === 0} onClick={() => setIdx((i) => Math.max(0, i - 1))}>← Previous</button>
+            <input type="range" min={0} max={steps.length - 1} value={Math.min(idx, steps.length - 1)} onChange={(e) => setIdx(Number(e.target.value))} aria-label="Hand step" />
+            <button className="small" disabled={idx >= steps.length - 1} onClick={() => setIdx((i) => Math.min(steps.length - 1, i + 1))}>Next →</button>
+          </div>
+        </section>
+      )}
+
+      {section === "maths" && (
+        <section className="review-section">
+          <div className="review-section-title">
+            <div><span className="eyebrow">UNDER THE HOOD</span><h2>Why was that the right play?</h2></div>
+          </div>
+          <p className="review-intro">Choose one of your decisions to inspect the estimated ranges, chance to win and expected value. These are models, not certainties.</p>
+          <div className="maths-decision-picker">
+            {review?.decisions.map((d, i) => {
+              const target = steps.findIndex((x) => x.logIndex === d.logIndex);
+              return <button className={idx === target ? "selected" : ""} key={d.logIndex} onClick={() => setIdx(Math.max(0, target))}>{i + 1}. {d.street} · {d.took}</button>;
+            })}
+          </div>
+          {thought ? <ThoughtView t={thought} coach={coach} took={tookLabel} /> : <p className="muted">No detailed reasoning stored for this decision.</p>}
+          <details className="beginner-glossary">
+            <summary>Quick poker glossary</summary>
+            <dl>
+              <dt>Equity</dt><dd>Your estimated chance of winning against the opponents&apos; possible hands.</dd>
+              <dt>Pot odds</dt><dd>The price of calling compared with the money already in the pot.</dd>
+              <dt>Range</dt><dd>The hands an opponent might have, estimated from their actions.</dd>
+              <dt>Expected value</dt><dd>The average result of making the same decision many times.</dd>
+              <dt>Position</dt><dd>How late you act in a betting round. Acting later gives more information.</dd>
+            </dl>
+          </details>
+        </section>
+      )}
     </div>
   );
 }
