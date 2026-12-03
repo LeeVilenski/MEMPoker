@@ -66,7 +66,9 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
     const k = (i - heroIdx + n) % n;
     const angle = Math.PI / 2 + (k * 2 * Math.PI) / n;
     // Keep the full player panels inside the felt area so seats do not collide with the HUD or controls.
-    return { x: 50 + 38 * Math.cos(angle), y: 50 + 30 * Math.sin(angle) };
+    const radiusX = tall ? 41 : 39;
+    const radiusY = tall ? 36 : 32;
+    return { x: 50 + radiusX * Math.cos(angle), y: 50 + radiusY * Math.sin(angle) };
   };
 
   return (
@@ -84,8 +86,9 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
         const info = seats.find((s) => s.id === p.id);
         const isHero = p.id === heroId;
         const st = stats?.[p.id];
-        const chipX = x + (50 - x) * 0.42;
-        const chipY = y + (50 - y) * 0.42;
+        // Keep bet markers close to the player, outside the central board footprint.
+        const chipX = x + (x - 50) * 0.12;
+        const chipY = y + (y - 50) * 0.12;
         const isBtn = i === hand.config.buttonIndex;
         // Dealer disc sits beside the seat, towards the centre (to the side for the bottom seat).
         const bottom = y >= 70;
@@ -111,13 +114,15 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
                   {p.name}
                   <span className="badge">{simple ? seatName(p.position) : p.position}</span>
                 </div>
-                <div className="pstack">{p.stack}</div>
-                {showStyles && info?.profile && <div className="pstyle">{PROFILES[info.profile].label}</div>}
-                {hud && !isHero && st && st.hands > 0 && (
-                  <div className="phud" title="VPIP / PFR · hands">
-                    {Math.round((st.vpip / st.hands) * 100)}/{Math.round((st.pfr / st.hands) * 100)} · {st.hands}
-                  </div>
-                )}
+                <div className="pmeta">
+                  <span className="pstack">{p.stack}</span>
+                  {showStyles && info?.profile && <span className="pstyle">{PROFILES[info.profile].label}</span>}
+                  {hud && !isHero && st && st.hands > 0 && (
+                    <span className="phud" title="VPIP / PFR · hands">
+                      {Math.round((st.vpip / st.hands) * 100)}/{Math.round((st.pfr / st.hands) * 100)} · {st.hands}
+                    </span>
+                  )}
+                </div>
               </div>
               {labels[p.id] && <div className={`plast ${labels[p.id] === "Fold" ? "fold" : ""}`}>{labels[p.id]}</div>}
             </div>
