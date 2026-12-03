@@ -65,7 +65,8 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
   const place = (i: number) => {
     const k = (i - heroIdx + n) % n;
     const angle = Math.PI / 2 + (k * 2 * Math.PI) / n;
-    // Keep the full player panels inside the felt area: the old 10%/90%\n    // anchors let the top and bottom seats collide with the HUD and controls.\n    return { x: 50 + 38 * Math.cos(angle), y: 50 + 30 * Math.sin(angle) };
+    // Keep the full player panels inside the felt area so seats do not collide with the HUD or controls.
+    return { x: 50 + 38 * Math.cos(angle), y: 50 + 30 * Math.sin(angle) };
   };
 
   return (
