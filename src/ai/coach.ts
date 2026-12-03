@@ -357,7 +357,7 @@ function plainNote(d: DecisionReview, took: PlayerAction, bb: number, wasAllIn: 
   // Keep the opponent read short: it is an estimate, not a claim to know their cards.
   const read = t.reads.find((r) => r.steps.length) ?? t.reads[0];
   const readText = read
-    ? `${read.steps.at(-1)?.text ? `${read.name} ${read.steps.at(-1)!.text.toLowerCase()}, so the model puts them` : `The model puts ${read.name}`} mostly on ${likelyHands(read.breakdown)}.`
+    ? `Based on the betting, the model estimates ${read.name} has ${likelyHands(read.breakdown)}.`
     : "There isn't enough betting information for a useful read on the opponent.";
 
   const eq = t.equity ?? 0;
