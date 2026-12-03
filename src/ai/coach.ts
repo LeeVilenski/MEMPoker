@@ -11,7 +11,7 @@ import { prettyCard } from "@/engine/cards";
 import { applyAction, publicView, startHand } from "@/engine/game";
 import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
 import type { OpponentModel } from "./likelihood";
-import { chance, comparedTo, handName, likelyHands, plainHolding, seatAdvice } from "./plain";
+import { coachingText, plainCoaching, type PlainCoaching } from "./plainCoach";
 import { createRangeBot, SOLID_REG, type OptionEval, type Thought } from "./rangeBot";
 
 export type Verdict = "good" | "close" | "small-mistake" | "mistake";
@@ -34,6 +34,8 @@ export interface DecisionReview {
   note: string;
   /** The same advice in plain English, no jargon. */
   plain?: string;
+  /** Plain advice split into short parts for display. */
+  coaching?: PlainCoaching;
   thought: Thought;
 }
 
@@ -254,7 +256,8 @@ export function reviewHand(
             ? pushReview(thought, took, logIndex, e.isAllIn)
             : chartReview(thought, took, logIndex)
           : evReview(thought, took, bb, logIndex, e.street);
-      d.plain = plainNote(d, took, bb, e.isAllIn);
+      d.coaching = plainCoaching(d.thought, took, d.took, d.best, d.verdict, e.isAllIn);
+      d.plain = coachingText(d.coaching);
       decisions.push(d);
     }
     s = applyAction(s, took);
@@ -301,80 +304,6 @@ function bestType(label: string): string {
   return label.split(" ")[0].toLowerCase();
 }
 
-function classOfThought(t: Thought): string {
-  return t.street === "preflop" ? t.myHand : "";
-}
-
-function plainNote(d: DecisionReview, took: PlayerAction, bb: number, wasAllIn: boolean): string {
-  const t = d.thought;
-  const good = d.verdict === "good";
-  const bt = bestType(d.best);
-
-  if (t.kind === "chart" && t.chart) {
-    const hand = handName(classOfThought(t) || t.myHand);
-    const Hand = hand.charAt(0).toUpperCase() + hand.slice(1);
-    const seat = seatAdvice(t.chart.position);
-    if (t.chart.mode === "push") {
-      const stack = (t.chart.bbs ?? 0).toFixed(0);
-      if (took.type === "raise" && !wasAllIn) return `With only ${stack} big blinds, this is an all-in-or-fold spot. ${bt === "fold" ? "Your hand wasn't strong enough to continue." : "Go all-in rather than making a smaller raise."}`;
-      if (took.type === "raise") return good ? `${Hand} is strong enough to shove from ${seat}. Good all-in.` : `${Hand} is too weak to shove from ${seat}. Fold instead.`;
-      if (took.type === "fold") return good ? `${Hand} isn't strong enough to shove from ${seat}. Good fold.` : `${Hand} is strong enough to go all-in from ${seat}; folding gives up a profitable chance.`;
-      return `With only ${stack} big blinds, choose between going all-in and folding. Calling isn't a good option here.`;
-    }
-    if (took.type === "check") return good ? "You got to see the flop for free. Checking is fine." : `${Hand} is strong enough to raise here.`;
-    if (took.type === "raise") return good ? `${Hand} is a good hand to raise from ${seat}.` : `${Hand} is too weak to open from ${seat}. Fold it and wait for a better spot.`;
-    if (took.type === "call") return bt === "raise" ? `${Hand} is worth raising from ${seat}; calling gives up the initiative.` : `${Hand} isn't strong enough to play from ${seat}. Fold rather than just calling.`;
-    return good ? `${Hand} is too weak to open from ${seat}. Good fold.` : `${Hand} is strong enough to raise from ${seat}. Folding is too cautious.`;
-  }
-
-  const read = t.reads.find((r) => r.steps.length) ?? t.reads[0];
-  const actionText = (read?.steps.at(-1)?.text ?? "").replace(/\s*\([^)]*\)/g, "").trim();
-  const seat = read?.position === "BTN" ? "the button" : read?.position === "SB" ? "the small blind" : read?.position === "BB" ? "the big blind" : read?.position === "CO" ? "the cutoff" : read?.position ? read.position : "";
-  const actionMatch = actionText.match(/^(\w+)(?:\s+(\d+))?(.*)$/);
-  const actionDescription = actionMatch
-    ? [actionMatch[1], seat ? `from ${seat}` : "", actionMatch[2] ? Number(actionMatch[2]).toLocaleString("en-GB") : "", actionMatch[3]?.trim() ?? ""].filter(Boolean).join(" ")
-    : actionText;
-  const readText = read
-    ? `${read.name} ${actionDescription}; they're likely to have ${likelyHands(read.breakdown)}.`
-    : "There isn't enough betting information for a useful read on the opponent.";
-
-  const eq = t.equity ?? 0;
-  // myHand describes the made hand (including board cards), not the two hole cards.
-  const yourHand = t.street === "preflop" ? handName(t.myHand) : plainHolding(t.myHand);
-  const equityText = `With ${yourHand}, you'd win ${chance(eq)} against the hands they're likely to have.`;
-  const mine = t.options.find((o) => o.label === d.took);
-  const bestOpt = t.options.find((o) => o.label === d.best);
-  const recommended = bestOpt ?? mine;
-  const foldEquity = recommended?.foldEquity ?? mine?.foldEquity ?? 0;
-  const isAggressive = took.type === "bet" || took.type === "raise";
-  const amount = isAggressive ? took.to.toLocaleString("en-GB") : "";
-  const isValueBet = (recommended?.equityWhenCalled ?? 0) >= 0.5 || eq >= 0.55;
-
-  let decision: string;
-  if (good) {
-    if (d.best !== d.took) decision = `${d.took} was also reasonable; the alternatives were very close.`;
-    else if (took.type === "fold") decision = "Folding was right.";
-    else if (took.type === "call") decision = "Calling was the right choice for the price.";
-    else if (took.type === "check") decision = "Checking was better than trying to force a bet.";
-    else if (isValueBet) decision = "Good value bet: worse hands are expected to call often enough.";
-    else decision = `Good bluff: they're expected to fold about ${chance(foldEquity)} of the time.`;
-  } else if (bt === "check") {
-    decision = (isAggressive ? `Your ${amount} ${wasAllIn ? "bluff shove" : "bluff"} was too ambitious. ` : "") + "You'd usually be behind when called, and worse hands weren't expected to call. Checking was better.";
-  } else if (bt === "fold") {
-    decision = took.type === "call" ? "Folding was better: you weren't expected to win often enough to justify the call." : "Folding was better. The opponent was unlikely to fold, and you'd usually be behind when called.";
-  } else if (bt === "call") {
-    decision = took.type === "fold" ? `Calling was better: your estimated ${chance(eq)} chance to win was enough for the price.` : "Calling was better than raising; a raise mostly gets action from stronger hands.";
-  } else if (bt === "bet" || bt === "raise" || bt === "all-in") {
-    if (isAggressive) decision = `${d.best} was a better size.`;
-    else if (isValueBet) decision = "You should bet for value: worse hands are expected to call often enough.";
-    else decision = `You should bluff: they're expected to fold about ${chance(foldEquity)} of the time.`;
-  } else decision = `${d.best} was the better choice here.`;
-
-  const parts = [readText, equityText, decision];
-  if (d.evLoss >= bb) parts.push(`Estimated cost: ${(d.evLoss / bb).toFixed(1)} big blinds.`);
-  return parts.join(" ");
-}
-
 function plainSummary(
   decisions: DecisionReview[],
   worst: DecisionReview | undefined,
@@ -397,4 +326,12 @@ function plainSummary(
   else s = "Well played.";
   if (reveal.length) s += ` ${reveal.join(" ")}`;
   return s;
+}
+
+/** The decision most worth talking about: the costliest mistake, or else your last decision. */
+export function keyDecision(review: HandReview): DecisionReview | undefined {
+  const flagged = review.decisions
+    .filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake")
+    .sort((a, b) => b.evLoss - a.evLoss);
+  return flagged[0] ?? review.decisions.find((d) => d.verdict === "close") ?? review.decisions.at(-1);
 }

@@ -95,24 +95,36 @@ describe("coach reads big preflop shoves as strong", () => {
 });
 
 describe("plain-English coaching", () => {
-  it("says whose likely hands the win chance is measured against", () => {
+  it("explains a bad call in short, jargon-free parts", () => {
     const r = reviewHand(riverFacingBet("Jh Th", 200, { type: "call" }), "human");
     const river = r.decisions.at(-1)!;
-    expect(river.plain).toMatch(/^Bot .*they're likely to have/);
-    expect(river.plain).toMatch(/you'd win .* against the hands they're likely to have/);
-    expect(river.thought.context?.callAmount).toBeGreaterThan(0);
-    expect(river.thought.context?.pot).toBeGreaterThan(0);
+    const c = river.coaching!;
+    expect(c.headline).toBe("You should have folded.");
+    // Talks about the opponent as a person, not about models.
+    expect(c.table).toMatch(/^Bot /);
+    expect(c.table).toMatch(/they/);
+    expect(c.you).toMatch(/You had no pair/);
+    expect(c.you).toMatch(/You'd win/);
+    expect(c.tip.length).toBeGreaterThan(10);
+    for (const part of [c.headline, c.table, c.you, c.tip]) {
+      for (const word of ["equity", "EV", "range", "model", "pot odds", "%", "BB"]) expect(part).not.toContain(word);
+      expect(part.split(/[.!?]\s/).length).toBeLessThanOrEqual(3);
+    }
+    expect(river.plain).toContain(c.headline);
+    expect(r.plainSummary!).toMatch(/you called, but you should have folded/);
   });
 
-  it("explains decisions without jargon", () => {
-    const r = reviewHand(riverFacingBet("Jh Th", 200, { type: "call" }), "human");
-    const river = r.decisions.at(-1)!;
-    expect(river.plain).toBeTruthy();
-    for (const word of ["equity", "EV", "range", "BB)", "pot odds"]) expect(river.plain!).not.toContain(word);
-    expect(river.plain!).toMatch(/you'd win/);
-    expect(river.plain!).toMatch(/folding was better/i);
-    expect(r.plainSummary!).toMatch(/you called, but you should have folded/);
-    const pre = r.decisions[0];
-    expect(pre.plain!.length).toBeGreaterThan(20);
+  it("explains every decision, including preflop, in plain words", () => {
+    const r = reviewHand(riverFacingBet("Qd 9c", 60, { type: "call" }), "human");
+    for (const d of r.decisions) {
+      expect(d.coaching).toBeTruthy();
+      expect(d.coaching!.headline.length).toBeGreaterThan(4);
+      expect(d.plain!).not.toMatch(/equity|range|EV\b/);
+    }
+  });
+
+  it("praises a good fold", () => {
+    const river = reviewHand(riverFacingBet("Jh Th", 200, { type: "fold" }), "human").decisions.at(-1)!;
+    expect(river.coaching!.headline).toBe("Good fold.");
   });
 });

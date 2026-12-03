@@ -3,6 +3,7 @@
 import { VERDICT_LABELS, type HandReview } from "@/ai/coach";
 import type { Thought } from "@/ai/rangeBot";
 import { describeEntry } from "@/engine/describe";
+import { CoachCard } from "./CoachCard";
 import type { HandState } from "@/engine/types";
 
 export function CoachNote({ verdict, best, note }: { verdict: keyof typeof VERDICT_LABELS; best: string; note: string }) {
@@ -35,7 +36,7 @@ export function HandLog({
         return (
           <li key={i} className={e.kind === "street" ? "street" : ""}>
             {describeEntry(e, h, simple)}
-            {c && <CoachNote verdict={c.verdict} best={c.best} note={simple && c.plain ? c.plain : c.note} />}
+            {c && (simple && c.coaching ? <CoachCard d={c} /> : <CoachNote verdict={c.verdict} best={c.best} note={c.note} />)}
             {t && <div className="why">🤖 {simple && t.plain ? t.plain : t.summary}</div>}
           </li>
         );

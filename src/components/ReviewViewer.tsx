@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { VERDICT_LABELS, type DecisionReview, type HandReview } from "@/ai/coach";
+import { keyDecision, VERDICT_LABELS, type DecisionReview, type HandReview } from "@/ai/coach";
 import type { Thought } from "@/ai/rangeBot";
 import { describeEntry } from "@/engine/describe";
 import { applyAction, potSize, startHand } from "@/engine/game";
@@ -9,6 +9,7 @@ import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
 import type { SeatInfo } from "@/game/session";
 import { Table } from "./Table";
 import { CoachText, expandPokerTerms } from "./CoachText";
+import { CoachCard } from "./CoachCard";
 
 type ActionEntry = Extract<LogEntry, { kind: "action" }>;
 
@@ -218,11 +219,21 @@ export function ReviewViewer({
                 <div><b>{improveCount}</b><span>To work on</span></div>
                 <div><b>{review.decisions.length - goodCount - improveCount}</b><span>Close calls</span></div>
               </div>
+              {simple && !biggest && keyDecision(review) && (
+                <div className="review-focus">
+                  <span className="eyebrow">KEY MOMENT</span>
+                  <CoachCard d={keyDecision(review)!} showStreet />
+                </div>
+              )}
               {biggest && (
                 <div className="review-focus">
                   <span className="eyebrow">BIGGEST OPPORTUNITY</span>
-                  <b>{biggest.street} · {biggest.took}</b>
-                  <p> {biggest.best} would have been better. Open My decisions to see why.</p>
+                  {simple && biggest.coaching ? <CoachCard d={biggest} showStreet /> : (
+                    <>
+                      <b>{biggest.street} · {biggest.took}</b>
+                      <p> {biggest.best} would have been better. Open My decisions to see why.</p>
+                    </>
+                  )}
                   <button className="small" onClick={() => {
                     const target = heroSteps.findIndex((x) => x.logIndex === biggest.logIndex);
                     setMineOnly(true); setIdx(Math.max(0, target)); setSection("decisions");
@@ -275,7 +286,9 @@ export function ReviewViewer({
           {section === "decisions" && (
             thought ? (
               <div className="decision-coaching">
-                {coach ? (
+                {coach && simple && coach.coaching ? (
+                  <CoachCard d={coach} />
+                ) : coach ? (
                   <>
                     <span className={`verdict-pill ${coach.verdict}`}>{VERDICT_LABELS[coach.verdict]}</span>
                     <CoachText>{simple ? coach.plain ?? coach.note : coach.note}</CoachText>
