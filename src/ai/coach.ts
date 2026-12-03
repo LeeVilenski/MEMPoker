@@ -341,7 +341,7 @@ function plainNote(d: DecisionReview, took: PlayerAction, bb: number, wasAllIn: 
   const eq = t.equity ?? 0;
   // myHand describes the made hand (including board cards), not the two hole cards.
   const yourHand = t.street === "preflop" ? handName(t.myHand) : plainHolding(t.myHand);
-  const equityText = `With ${yourHand}, you're estimated to win ${chance(eq)} against their range.`;
+  const equityText = `With ${yourHand}, you'd win ${chance(eq)} against the hands they're likely to have.`;
   const mine = t.options.find((o) => o.label === d.took);
   const bestOpt = t.options.find((o) => o.label === d.best);
   const recommended = bestOpt ?? mine;
