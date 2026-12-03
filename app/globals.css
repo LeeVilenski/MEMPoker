@@ -819,3 +819,59 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 .review-lead.coach-rich-text { font-size: 1rem; }
 .review-lead.coach-rich-text p { line-height: 1.55; }
 .decision-coaching .coach-rich-text { font-size: .88rem; }
+
+/* ---------- Clearer felt bets and player actions ---------- */
+.pot-total { display:grid; justify-items:center; gap:1px; }
+.pot-sub { color:rgba(238,243,239,.72); font-size:.62rem; font-weight:600; line-height:1.1; }
+.pchip {
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  min-height:23px;
+  padding:3px 8px 3px 5px;
+  border:1px solid rgba(255,255,255,.3);
+  border-radius:999px;
+  background:#263b50;
+  color:#fff;
+  font-size:.65rem;
+  font-weight:800;
+  line-height:1;
+  white-space:nowrap;
+  box-shadow:0 3px 9px rgba(0,0,0,.42), inset 0 1px rgba(255,255,255,.15);
+  z-index:4;
+}
+.pchip::after {
+  content:"";
+  position:absolute;
+  width:0;height:0;
+  border:5px solid transparent;
+}
+.pchip[data-direction="down"]::after { top:100%; left:calc(50% - 5px); border-top-color:#b7791f; }
+.pchip[data-direction="up"]::after { bottom:100%; left:calc(50% - 5px); border-bottom-color:#b7791f; }
+.pchip[data-direction="right"]::after { left:100%; top:calc(50% - 5px); border-left-color:#367bb8; }
+.pchip.blind { background:#725b22; border-color:#d8b95b; }
+.pchip.call { background:#245b83; border-color:#70b9ee; }
+.pchip.bet,.pchip.raise { background:#945315; border-color:#ffc06b; }
+.pchip.allin { background:#782e36; border:1px solid #f2b65c; color:#fff0c9; }
+.chip-stack { position:relative; display:inline-block; width:15px; height:13px; flex:0 0 15px; }
+.chip-stack i { position:absolute; left:1px; width:13px; height:5px; border:1px solid rgba(255,255,255,.82); border-radius:50%; background:#e7c65e; box-shadow:0 1px 1px rgba(0,0,0,.45); }
+.chip-stack i:nth-child(1) { top:0; }
+.chip-stack i:nth-child(2) { top:4px; background:#d8e6ef; }
+.chip-stack i:nth-child(3) { top:8px; background:#e7c65e; }
+.pchip.call .chip-stack i { background:#80c9f2; }
+.pchip.bet .chip-stack i,.pchip.raise .chip-stack i { background:#ffb45c; }
+.pchip.allin .chip-stack i { background:#e56a68; }
+.paction { display:inline-flex; align-items:center; border-radius:999px; padding:1px 4px; font-size:.48rem; font-weight:900; letter-spacing:.04em; }
+.folded-tag { background:#555; color:#fff; }
+.check-tag { background:rgba(110,231,160,.16); color:#9be7b5; border:1px solid rgba(110,231,160,.28); }
+.pseat.raised .pinfo { animation: raise-seat-pulse 1.15s ease-out 1; }
+@keyframes raise-seat-pulse {
+  0% { border-color:#ffbd66; box-shadow:0 0 0 0 rgba(255,177,79,.55); }
+  65% { border-color:#ffbd66; box-shadow:0 0 0 7px rgba(255,177,79,0); }
+  100% { border-color:transparent; }
+}
+.plast { display:none; }
+@media (prefers-reduced-motion: reduce) {
+  .pseat.raised .pinfo { animation:none; }
+}
