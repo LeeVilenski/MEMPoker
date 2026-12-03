@@ -62,7 +62,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
   const actions = lastActions(hand);
   const pot = potSize(hand);
   const streetContribution = hand.players.reduce((sum, player) => sum + player.committedStreet, 0);
-  const mainPot = Math.max(0, pot - streetContribution);
+  const mainPot = hand.isComplete ? pot : Math.max(0, pot - streetContribution);
   const winners = new Set(hand.result?.pots.flatMap((p) => p.winners) ?? []);
   const tall = n > 6;
 
@@ -84,7 +84,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
         </div>
         <div className="pot-total">
           <div className="pot">Pot {mainPot.toLocaleString()}</div>
-          {streetContribution > 0 && <div className="pot-sub">Total {pot.toLocaleString()}</div>}
+          {!hand.isComplete && streetContribution > 0 && <div className="pot-sub">Total {pot.toLocaleString()}</div>}
         </div>
       </div>
 
