@@ -155,8 +155,6 @@ export default function Game() {
         </span>
       </header>
 
-      {t && <TournamentBar t={t} heroStack={t.entrants[HERO_ID].stack} />}
-
       <nav className="game-tabs" aria-label="Game sections" role="tablist">
         <button role="tab" aria-selected={mainTab === "play"} className={mainTab === "play" ? "active" : ""} onClick={() => setMainTab("play")}>
           <span>Play</span><small>Table &amp; actions</small>
@@ -177,6 +175,7 @@ export default function Game() {
 
       {mainTab === "play" && (
         <section className="game-tab-panel" role="tabpanel">
+          {t && <TournamentBar t={t} heroStack={t.entrants[HERO_ID].stack} />}
           <Table
             hand={hand}
             heroId={HERO_ID}
