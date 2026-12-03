@@ -61,3 +61,49 @@ describe("coach", () => {
     for (const d of r.decisions) expect(d.note.length).toBeGreaterThan(10);
   });
 });
+
+describe("coach reads big preflop shoves as strong", () => {
+  it("reads a 100 BB four-bet shove as premium hands", () => {
+    // 6 players, button seat 0. Deal order p1(SB=hero) p2(BB) p3 p4 p5 p0.
+    let s = startHand(
+      {
+        matchSeed: "k", handNumber: 1, smallBlind: 150, bigBlind: 300, ante: 300, buttonIndex: 0,
+        players: [
+          { id: "p0", name: "Btn", stack: 22000 },
+          { id: "human", name: "You", stack: 13250, isHuman: true },
+          { id: "p2", name: "Big", stack: 31450 },
+          { id: "p3", name: "U1", stack: 30000 },
+          { id: "p4", name: "U2", stack: 30000 },
+          { id: "p5", name: "U3", stack: 30000 },
+        ],
+      },
+      { deck: riggedDeck(["Kc Qs", "As Ad", "7h 2s", "Qd Ac", "9s Ks", "4h 3c"], "Kh Tc 9d 9c 8h") },
+    );
+    s = play(s, { type: "fold" }, { type: "call" }, { type: "raise", to: 1050 }, { type: "fold" }); // p3 fold, p4 limp, p5 raise, p0 fold
+    s = play(s, { type: "raise", to: 1800 }); // hero squeezes from SB
+    s = play(s, { type: "raise", to: 31150 }); // BB shoves 100+ BB
+    s = play(s, { type: "fold" }, { type: "fold" }, { type: "call" }); // others fold, hero calls
+    const r = reviewHand(s, "human");
+    const call = r.decisions.at(-1)!;
+    // The shove is read as premium hands (QQ+/AK), so KQ is well behind…
+    expect(call.thought.reads[0].width).toBeLessThan(0.05);
+    expect(call.thought.equity!).toBeLessThan(0.4);
+    // …and the squeeze that led to it is flagged.
+    const squeeze = r.decisions.find((d) => d.took.startsWith("Raise"))!;
+    expect(squeeze.verdict).not.toBe("good");
+  });
+});
+
+describe("plain-English coaching", () => {
+  it("explains decisions without jargon", () => {
+    const r = reviewHand(riverFacingBet("Jh Th", 200, { type: "call" }), "human");
+    const river = r.decisions.at(-1)!;
+    expect(river.plain).toBeTruthy();
+    for (const word of ["equity", "EV", "range", "BB)", "pot odds"]) expect(river.plain!).not.toContain(word);
+    expect(river.plain!).toMatch(/you'd win/);
+    expect(river.plain!).toMatch(/folding was better/i);
+    expect(r.plainSummary!).toMatch(/you called, but you should have folded/);
+    const pre = r.decisions[0];
+    expect(pre.plain!.length).toBeGreaterThan(20);
+  });
+});

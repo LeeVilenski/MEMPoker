@@ -1,19 +1,21 @@
 /** Plain-English descriptions of log entries, for the hand log and review. */
 import { prettyCard, type Card } from "./cards";
 import type { HandState, LogEntry } from "./types";
+import { seatName } from "@/ai/plain";
 
 const cards = (cs: Card[]) => cs.map(prettyCard).join(" ");
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const STREET: Record<string, string> = { flop: "Flop", turn: "Turn", river: "River", preflop: "Preflop" };
 
-export function describeEntry(e: LogEntry, state: Pick<HandState, "players" | "config">): string {
+/** `friendly`: plain seat names ("Dealer", "Big blind", "Early") and fewer numbers. */
+export function describeEntry(e: LogEntry, state: Pick<HandState, "players" | "config">, friendly = false): string {
   const who = (id: string) => {
     const p = state.players.find((x) => x.id === id)!;
-    return `${p.name} (${p.position})`;
+    return `${p.name} (${friendly ? seatName(p.position) : p.position})`;
   };
   switch (e.kind) {
     case "blind":
-      return `${who(e.playerId)} posts ${e.blind === "ANTE" ? "ante" : e.blind} ${e.amount}${e.isAllIn ? " (all-in)" : ""}`;
+      return `${who(e.playerId)} posts ${e.blind === "ANTE" ? "ante" : friendly ? (e.blind === "SB" ? "small blind" : "big blind") : e.blind} ${e.amount}${e.isAllIn ? " (all-in)" : ""}`;
     case "action": {
       const allIn = e.isAllIn ? " — all-in" : "";
       switch (e.action) {
@@ -22,12 +24,12 @@ export function describeEntry(e: LogEntry, state: Pick<HandState, "players" | "c
         case "check":
           return `${who(e.playerId)} checks`;
         case "call":
-          return `${who(e.playerId)} calls ${e.amount}${allIn} · pot odds ${pct(e.potOdds ?? 0)}`;
+          return friendly ? `${who(e.playerId)} calls ${e.amount}${allIn}` : `${who(e.playerId)} calls ${e.amount}${allIn} · pot odds ${pct(e.potOdds ?? 0)}`;
         case "bet":
-          return `${who(e.playerId)} bets ${e.to} (${pct(e.potFraction ?? 0)} pot)${allIn}`;
+          return `${who(e.playerId)} bets ${e.to} (${pct(e.potFraction ?? 0)} ${friendly ? "of the pot" : "pot"})${allIn}`;
         case "raise":
           return e.street === "preflop"
-            ? `${who(e.playerId)} raises to ${e.to} (${+(e.to / state.config.bigBlind).toFixed(1)} BB)${allIn}`
+            ? `${who(e.playerId)} raises to ${e.to} (${+(e.to / state.config.bigBlind).toFixed(1)}${friendly ? "× the big blind" : " BB"})${allIn}`
             : `${who(e.playerId)} raises to ${e.to} (${pct(e.potFraction ?? 0)} pot)${allIn}`;
       }
       return "";

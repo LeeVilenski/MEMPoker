@@ -56,6 +56,8 @@ export default function Game() {
   const shown = new Set(hand.log.filter((e) => e.kind === "showdown").map((e) => (e as { playerId: string }).playerId));
   const review = session.reviews[hand.config.handNumber];
   const completed = [...session.match.hands].reverse();
+  const simple = session.settings.explain !== "detailed";
+  const summaryOf = (r?: { summary: string; plainSummary?: string }) => (r ? (simple && r.plainSummary ? r.plainSummary : r.summary) : "");
 
   const exportInput = () => ({
     match: session.match,
@@ -92,6 +94,7 @@ export default function Game() {
             seats={seats}
             thoughts={thoughtsFor(viewing)}
             review={session.reviews[viewing]}
+            simple={simple}
             onClose={() => setViewing(null)}
           />
         </main>
@@ -131,6 +134,7 @@ export default function Game() {
         stats={g.stats}
         showStyles={session.settings.showStyles}
         hud={session.settings.hud}
+        simple={simple}
       />
 
       <section className="controls">
@@ -141,12 +145,12 @@ export default function Game() {
           </div>
         ) : t && hand.isComplete && session.roundPending ? (
           <div className="result">
-            {review && <p className="coach-summary">🎓 {review.summary}</p>}
+            {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
             <p className="muted waiting">The other {Math.max(0, t.tables.length - 1).toLocaleString()} tables are finishing their hands…</p>
           </div>
         ) : t && hand.isComplete && (!heroAlive(t) || t.finished) ? (
           <>
-            {review && <p className="coach-summary">🎓 {review.summary}</p>}
+            {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
             <TournamentResult t={t} simulating={g.simulating} onWatch={g.watchRest} onNew={() => setInSetup(true)} />
             <button className="small" onClick={() => setViewing(hand.config.handNumber)}>
               Step through the last hand
@@ -166,7 +170,7 @@ export default function Game() {
             <p className={hand.result!.net[HERO_ID] > 0 ? "win" : hand.result!.net[HERO_ID] < 0 ? "loss" : "muted"}>
               {hand.result!.net[HERO_ID] > 0 ? `You won ${hand.result!.net[HERO_ID]}` : hand.result!.net[HERO_ID] < 0 ? `You lost ${-hand.result!.net[HERO_ID]}` : "No change"}
             </p>
-            {review ? <p className="coach-summary">🎓 {review.summary}</p> : <p className="muted">Coach is reviewing…</p>}
+            {review ? <p className="coach-summary">🎓 {summaryOf(review)}</p> : <p className="muted">Coach is reviewing…</p>}
             <div className="row">
               <button className="small" onClick={() => setViewing(hand.config.handNumber)}>
                 Step through
@@ -188,11 +192,22 @@ export default function Game() {
       </section>
 
       <section className="log">
-        <h2>This hand</h2>
+        <div className="log-head">
+          <h2>This hand</h2>
+          <div className="explain-toggle" role="group" aria-label="Explanations">
+            <button className={`small ${simple ? "on" : ""}`} onClick={() => g.setExplain("simple")}>
+              Plain English
+            </button>
+            <button className={`small ${!simple ? "on" : ""}`} onClick={() => g.setExplain("detailed")}>
+              Detailed
+            </button>
+          </div>
+        </div>
         <HandLog
           h={hand}
           thoughts={hand.isComplete ? thoughtsFor(hand.config.handNumber) : {}}
           review={hand.isComplete ? review : undefined}
+          simple={simple}
         />
       </section>
 
@@ -218,8 +233,8 @@ export default function Game() {
                 <button className="small" onClick={() => setViewing(h.config.handNumber)}>
                   Step through this hand
                 </button>
-                {r && <p className="coach-summary">🎓 {r.summary}</p>}
-                <HandLog h={h} thoughts={thoughtsFor(h.config.handNumber)} review={r} />
+                {r && <p className="coach-summary">🎓 {summaryOf(r)}</p>}
+                <HandLog h={h} thoughts={thoughtsFor(h.config.handNumber)} review={r} simple={simple} />
               </details>
             );
           })}

@@ -45,6 +45,10 @@ npm test         # engine + bot tests
 | `src/game/session.ts`, `useSession.ts` | Session state, bot turn loop, rebuys, localStorage save/resume |
 | `src/components/` | Setup, Table, Controls, HandLog, ReviewViewer, StatsPanel, Game |
 
+## Explanations
+
+The coach and the bots explain every decision in **plain English** by default ("you'd win about 1 time in 4, and you needed 1 time in 3, so folding was better"), with friendly seat names (Dealer, Big blind, Early, Middle, Late). Switch to **Detailed** for equity, pot odds, ranges and EV, or tap "Show the maths" in the step-through review.
+
 ## Fair-play guarantees
 
 - Bots only ever receive `publicView()`: no opponent hole cards, no deck, no match seed. This is covered by a test.

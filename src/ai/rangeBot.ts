@@ -27,6 +27,7 @@ import {
   type OpponentModel,
 } from "./likelihood";
 import { bucketBreakdown, readRanges, relativePercentile, type OpponentRead } from "./reader";
+import { chance, comparedTo, handName, likelyHands, plainHolding, seatAdvice } from "./plain";
 import { Bucket, describeHolding, strengthTable } from "./strength";
 import type { Bot, BotDecision } from "./types";
 
@@ -86,6 +87,8 @@ export interface Thought {
   requiredEquity?: number;
   chosen: string;
   summary: string;
+  /** The same reasoning in plain English. */
+  plain?: string;
 }
 
 export type ThinkingDecision = BotDecision & { thought: Thought };
@@ -216,6 +219,15 @@ export function createRangeBot(
         bbs?: number,
       ): ThinkingDecision {
         const reasoning = `${why} ${chosen}.`;
+        const hn = handName(COMBO_CLASS[myCombo]);
+        const inRange = strength >= 1 - width;
+        const verb = action.type === "raise" ? (mode === "push" ? "went all-in" : "raised") : action.type === "call" ? "just called" : action.type === "check" ? "checked" : "folded";
+        const plain =
+          mode === "push"
+            ? `I was down to ${(bbs ?? 0).toFixed(0)} big blinds, so it's all-in or fold. From ${seatAdvice(me.position, "me")} I go all-in with roughly my best ${pct(width)} of hands; ${hn} ${inRange ? "is" : "isn't"} one of them, so I ${verb}.`
+            : width <= 0.15 && legal!.canCheck
+              ? `Nobody raised, so I ${action.type === "raise" ? "raised with a strong hand" : "took a free look at the flop"}.`
+              : `From ${seatAdvice(me.position, "me")}, I play roughly my best ${pct(width)} of hands. ${hn.charAt(0).toUpperCase() + hn.slice(1)} ${inRange ? "is" : "isn't"} one of them, so I ${verb}.`;
         return {
           action,
           reasoning,
@@ -231,6 +243,7 @@ export function createRangeBot(
             riskFactor: BF,
             chosen,
             summary: reasoning,
+            plain,
           },
         };
       }
@@ -271,9 +284,22 @@ export function createRangeBot(
         if (legal.maxTo <= pot * 3) tos.add(legal.maxTo);
       } else if (legal.canRaise) {
         if (street === "preflop") {
-          const mult = preflopRaises === 1 ? (ip ? 3 : 3.7) : 2.3;
-          tos.add(clampTo(view.currentBet * mult));
-          if (legal.maxTo <= 30 * bb || preflopRaises >= 2) tos.add(legal.maxTo);
+          // Re-raise wars are for premium hands only: a 4-bet needs roughly the top 7%
+          // (a few suited aces as bluffs), a 5-bet or more just QQ+/AK, and it goes all-in.
+          const s = PREFLOP_STRENGTH[myCombo];
+          const short = legal.maxTo <= 30 * bb;
+          const fourBetBluff = /^A[2-5]s$/.test(COMBO_CLASS[myCombo]) && rng() < 0.35 / BF;
+          if (preflopRaises >= 3) {
+            if (s >= 0.975 || short) tos.add(legal.maxTo);
+          } else if (preflopRaises === 2) {
+            if (s >= 0.93 || fourBetBluff || short) {
+              tos.add(clampTo(view.currentBet * 2.3));
+              if (short || legal.maxTo <= view.currentBet * 3.5) tos.add(legal.maxTo);
+            }
+          } else {
+            tos.add(clampTo(view.currentBet * (ip ? 3 : 3.7)));
+            if (short) tos.add(legal.maxTo);
+          }
         } else {
           tos.add(clampTo(view.currentBet * 2.5 + (pot - view.currentBet) * 0.3));
           tos.add(clampTo(view.currentBet * 3.5 + (pot - view.currentBet) * 0.3));
@@ -381,9 +407,28 @@ export function createRangeBot(
         summary: "",
       };
       thought.summary = summarise(thought, pick);
+      thought.plain = summarisePlain(thought, pick);
       return { action: pick.action, reasoning: thought.summary, thought };
     },
   };
+}
+
+function summarisePlain(t: Thought, pick: OptionEval): string {
+  const out: string[] = [];
+  const read = t.reads.find((r) => r.steps.length) ?? t.reads[0];
+  if (read) out.push(`I thought ${read.name === "You" ? "you" : read.name} had ${likelyHands(read.breakdown)}.`);
+  const mine = t.street === "preflop" ? handName(t.myHand) : plainHolding(t.myHand);
+  out.push(`With ${mine}, I'd win ${chance(t.equity ?? 0)}.`);
+  const need = t.requiredEquity ?? t.potOdds;
+  if (need !== undefined) out.push(`To call I needed to win ${chance(need)}: that's ${comparedTo(t.equity ?? 0, need)}.`);
+  const a = pick.action.type;
+  if (a === "bet" || a === "raise") {
+    const value = (pick.equityWhenCalled ?? 0) >= 0.5 || (t.equity ?? 0) >= 0.55;
+    out.push(value ? `I thought my hand was best, so I ${a === "bet" ? "bet" : "raised"} to get paid.` : `I thought you'd fold ${chance(pick.foldEquity ?? 0)}, so I ${a === "bet" ? "bet" : "raised"} to try to take the pot.`);
+  } else if (a === "call") out.push("So I called.");
+  else if (a === "fold") out.push("So I folded.");
+  else out.push("So I checked.");
+  return out.join(" ");
 }
 
 function summarise(t: Thought, pick: OptionEval): string {

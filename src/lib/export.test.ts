@@ -10,8 +10,8 @@ function session(hands: number) {
   const hero = createRangeBot(undefined, "h");
   let m = createMatch({
     players: [
-      { id: "you", name: "You", stack: 50000, isHuman: true },
-      { id: "bot", name: "Bot", stack: 50000 },
+      { id: "you", name: "You", stack: 5000000, isHuman: true },
+      { id: "bot", name: "Bot", stack: 5000000 },
     ],
     smallBlind: 5,
     bigBlind: 10,

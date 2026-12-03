@@ -2,6 +2,7 @@
 
 import { classOf } from "@/ai/combos";
 import { PROFILES } from "@/ai/profiles";
+import { seatName } from "@/ai/plain";
 import { describeHolding } from "@/ai/strength";
 import type { Card } from "@/engine/cards";
 import { cardToInt } from "@/engine/fastEval";
@@ -22,6 +23,8 @@ interface Props {
   hud?: boolean;
   /** Player to highlight as acting (defaults to whoever is to act). */
   highlightId?: string | null;
+  /** Plain seat names ("Dealer", "Big blind"…) instead of BTN/BB/UTG. */
+  simple?: boolean;
 }
 
 /** What a player holds right now: "AKs" preflop, "Pair of Kings + flush draw" after the flop. */
@@ -50,7 +53,7 @@ function lastActions(hand: HandState): Record<string, string> {
   return out;
 }
 
-export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, highlightId }: Props) {
+export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, highlightId, simple }: Props) {
   const n = hand.players.length;
   const heroIdx = Math.max(0, hand.players.findIndex((p) => p.id === heroId));
   const acting = highlightId !== undefined ? highlightId : hand.toAct !== null ? hand.players[hand.toAct].id : null;
@@ -105,7 +108,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
               <div className="pinfo">
                 <div className="pname">
                   {p.name}
-                  <span className="badge">{p.position}</span>
+                  <span className="badge">{simple ? seatName(p.position) : p.position}</span>
                 </div>
                 <div className="pstack">{p.stack}</div>
                 {showStyles && info?.profile && <div className="pstyle">{PROFILES[info.profile].label}</div>}

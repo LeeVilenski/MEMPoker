@@ -11,6 +11,7 @@ import { prettyCard } from "@/engine/cards";
 import { applyAction, publicView, startHand } from "@/engine/game";
 import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
 import type { OpponentModel } from "./likelihood";
+import { chance, comparedTo, handName, likelyHands, plainHolding, seatAdvice } from "./plain";
 import { createRangeBot, SOLID_REG, type OptionEval, type Thought } from "./rangeBot";
 
 export type Verdict = "good" | "close" | "small-mistake" | "mistake";
@@ -31,12 +32,16 @@ export interface DecisionReview {
   evLoss: number;
   verdict: Verdict;
   note: string;
+  /** The same advice in plain English, no jargon. */
+  plain?: string;
   thought: Thought;
 }
 
 export interface HandReview {
   decisions: DecisionReview[];
   summary: string;
+  /** Plain-English summary. */
+  plainSummary?: string;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -182,9 +187,10 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
   }
 
   const isAggro = (o: OptionEval) => o.action.type === "bet" || o.action.type === "raise";
+  // A bet is for value when you're usually ahead now or when called; otherwise it's a (semi-)bluff.
   const why = (o: OptionEval) =>
     isAggro(o)
-      ? (o.equityWhenCalled ?? 0) >= 0.5
+      ? (o.equityWhenCalled ?? 0) >= 0.5 || eq >= 0.55
         ? `for value: you're ahead ${pct(o.equityWhenCalled ?? 0)} of the time when called`
         : `as a bluff/semi-bluff: they fold about ${pct(o.foldEquity ?? 0)} of the time`
       : "";
@@ -242,13 +248,14 @@ export function reviewHand(
     if (e.playerId === heroId) {
       const extra = took.type === "bet" || took.type === "raise" ? [took.to] : [];
       const { thought } = coach.decide(publicView(s, heroId), extra, riskFactor);
-      decisions.push(
+      const d =
         thought.kind === "chart"
           ? thought.chart?.mode === "push"
             ? pushReview(thought, took, logIndex, e.isAllIn)
             : chartReview(thought, took, logIndex)
-          : evReview(thought, took, bb, logIndex, e.street),
-      );
+          : evReview(thought, took, bb, logIndex, e.street);
+      d.plain = plainNote(d, took, bb, e.isAllIn);
+      decisions.push(d);
     }
     s = applyAction(s, took);
   });
@@ -279,5 +286,118 @@ export function reviewHand(
     summary = `Well played: no clear mistakes.`;
   }
   if (reveal.length) summary += ` ${reveal.join(" ")}`;
-  return { decisions, summary };
+  return { decisions, summary, plainSummary: plainSummary(decisions, worst, net, !!hand.result?.wentToShowdown, reveal) };
+}
+
+// ---------------------------------------------------------------------------
+// Plain English
+// ---------------------------------------------------------------------------
+
+const VERB_DONE: Record<string, string> = { fold: "folded", check: "checked", call: "called", bet: "bet", raise: "raised" };
+const VERB_SHOULD: Record<string, string> = { fold: "fold", check: "check", call: "call", bet: "bet", raise: "raise" };
+
+function bestType(label: string): string {
+  if (label.startsWith("All-in")) return "all-in";
+  return label.split(" ")[0].toLowerCase();
+}
+
+function classOfThought(t: Thought): string {
+  return t.street === "preflop" ? t.myHand : "";
+}
+
+function plainNote(d: DecisionReview, took: PlayerAction, bb: number, wasAllIn: boolean): string {
+  const t = d.thought;
+  const out: string[] = [];
+  const good = d.verdict === "good";
+  const bt = bestType(d.best);
+
+  // Preflop decisions in unopened pots: which hands to play from which seat.
+  if (t.kind === "chart" && t.chart) {
+    const hand = handName(classOfThought(t) || t.myHand);
+    const Hand = hand.charAt(0).toUpperCase() + hand.slice(1);
+    const seat = seatAdvice(t.chart.position);
+    if (t.chart.mode === "push") {
+      out.push(`You only had ${(t.chart.bbs ?? 0).toFixed(0)} big blinds left, so the choice is all-in or fold, nothing in between.`);
+      if (took.type === "raise" && !wasAllIn) out.push(`A small raise uses up chips you can't spare and lets others go all-in over you. ${bt === "fold" ? "This hand was a fold." : "Go all-in instead."}`);
+      else if (took.type === "raise") out.push(good ? `${Hand} is good enough to go all-in. Good.` : `${Hand} is too weak to go all-in from ${seat}. Fold it.`);
+      else if (took.type === "fold") out.push(good ? `${Hand} isn't good enough. Good fold.` : `${Hand} is good enough to go all-in from ${seat}. Folding lets the blinds eat your stack.`);
+      else out.push(`Don't just call. Go all-in or fold.`);
+      if ((t.riskFactor ?? 1) > 1.1) out.push("Near the money, be a bit more careful than usual.");
+      return out.join(" ");
+    }
+    if (took.type === "check") return good ? "You got to see the flop for free. Fine." : `${Hand} is strong enough to raise here rather than just check.`;
+    if (took.type === "raise") return good ? `Good raise. ${Hand} is strong enough to play from ${seat}.` : `Too loose. From ${seat}, only play your better hands. ${Hand} isn't one, so fold it.`;
+    if (took.type === "call")
+      return `Avoid just calling the big blind (called "limping"). With ${hand} from ${seat}, ${bt === "raise" ? "raise instead: you'll often win the blinds straight away, and you take control of the hand" : "fold instead: it isn't strong enough from here"}.`;
+    return good ? `Good fold. ${Hand} isn't strong enough from ${seat}.` : `Too tight. ${Hand} is a good hand from ${seat}: raise it.`;
+  }
+
+  // Everything else: what they probably had, how often you'd win, what it needed.
+  const read = t.reads.find((r) => r.steps.length) ?? t.reads[0];
+  if (read) out.push(`${read.name === "You" ? "You" : read.name} probably had ${likelyHands(read.breakdown)}.`);
+  const eq = t.equity ?? 0;
+  const yourHand = t.myHand ? plainHolding(t.myHand) : "your hand";
+  out.push(`With ${t.street === "preflop" ? handName(t.myHand) : yourHand}, you'd win ${chance(eq)}.`);
+  const need = t.requiredEquity ?? t.potOdds;
+  if (need !== undefined) {
+    out.push(`To make calling worth it, you needed to win ${chance(need)}: that's ${comparedTo(eq, need)}.`);
+    if ((t.riskFactor ?? 1) > 1.05) out.push("(Near the money, losing chips hurts more than winning them helps, so you need a better hand than usual.)");
+  }
+
+  const mine = t.options.find((o) => o.label === d.took);
+  const bestOpt = t.options.find((o) => o.label === d.best);
+  const value = (bestOpt?.equityWhenCalled ?? 0) >= 0.5 || eq >= 0.55;
+  const fe = bestOpt?.foldEquity ?? 0;
+  const tt = took.type;
+
+  if (good) {
+    if (d.best !== d.took) out.push("Either choice was about as good here.");
+    else if (tt === "call") out.push("So calling was right.");
+    else if (tt === "fold") out.push("So folding was right.");
+    else if (tt === "check") out.push("Checking was fine.");
+    else out.push(value ? "Betting was right: your hand was probably best, so make them pay." : `Betting was right: they'd fold ${chance(mine?.foldEquity ?? 0)}, which makes it worth it.`);
+  } else {
+    if ((bt === "bet" || bt === "raise") && (tt === "bet" || tt === "raise")) {
+      const bigger = (bestOpt?.action.type === "bet" || bestOpt?.action.type === "raise" ? bestOpt.action.to : 0) > ((took as { to?: number }).to ?? 0);
+      out.push(`Betting was right, but a ${bigger ? "bigger" : "smaller"} bet (${d.best}) was better.`);
+    } else if (bt === "fold") {
+      out.push(tt === "call" ? "So folding was better." : "They'd rarely fold, and when they continue you're usually behind. Folding was better.");
+    } else if (bt === "call") {
+      out.push(tt === "fold" ? "So you should have called." : "Just call: raising mostly gets called by hands that beat you.");
+    } else if (bt === "check") {
+      out.push("Betting here was a mistake: they'd rarely fold, and when they call you're usually behind. Check instead.");
+    } else if (bt === "bet" || bt === "raise" || bt === "all-in") {
+      out.push(
+        value
+          ? `You should have ${bt === "bet" ? "bet" : "raised"}: your hand was probably best, so ${t.street === "river" ? "make worse hands pay you off" : "get more money in before a bad card comes"}.`
+          : `A ${bt === "bet" ? "bet" : "raise"} would have won the pot ${chance(fe)} without a showdown, which makes it worth it.`,
+      );
+    }
+    if (d.evLoss >= bb) out.push(`On average that costs about ${(d.evLoss / bb).toFixed(0)} big blinds.`);
+  }
+  return out.join(" ");
+}
+
+function plainSummary(
+  decisions: DecisionReview[],
+  worst: DecisionReview | undefined,
+  net: number,
+  showdown: boolean,
+  reveal: string[],
+): string {
+  let s: string;
+  if (!decisions.length) s = "You didn't have a decision this hand.";
+  else if (worst) {
+    const where = worst.street === "preflop" ? "before the flop" : `on the ${worst.street}`;
+    const tookType = worst.thought.kind === "chart" && worst.took === "Call" ? "limp" : bestType(worst.took);
+    const done = tookType === "limp" ? "just called the big blind" : tookType === "all-in" ? "went all-in" : VERB_DONE[tookType] ?? tookType;
+    const bt = bestType(worst.best);
+    const should = bt === "all-in" ? "go all-in" : VERB_SHOULD[bt] ?? bt;
+    const lead = net < 0 ? "The key moment" : net > 0 ? "You won, but watch this" : "One thing to improve";
+    s = `${lead}: ${where} you ${done}, but you should have ${should === "bet" ? "bet" : should === "check" ? "checked" : should === "fold" ? "folded" : should === "call" ? "called" : should === "raise" ? "raised" : "gone all-in"}.`;
+  } else if (net < 0 && showdown) s = "You played this fine. They just had a better hand: that's luck, not a mistake.";
+  else if (net < 0) s = "No mistakes. Folding when it isn't worth continuing is part of winning poker.";
+  else s = "Well played.";
+  if (reveal.length) s += ` ${reveal.join(" ")}`;
+  return s;
 }

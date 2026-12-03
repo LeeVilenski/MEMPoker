@@ -175,6 +175,7 @@ export function useSession() {
     nextHand: () => setSession((s) => (s ? dealNext(s) : s)),
     rebuy: () => setSession((s) => (s ? rebuyHero(s) : s)),
     revealSeed: () => setSession((s) => (s ? { ...s, seedRevealed: true } : s)),
+    setExplain: (explain: Settings["explain"]) => setSession((s) => (s ? { ...s, settings: { ...s.settings, explain } } : s)),
     quit: () => setSession(null),
   };
 }

@@ -46,19 +46,19 @@ function Bar({ value, marker, tone = "" }: { value: number; marker?: number; ton
   );
 }
 
-function ThoughtView({ t, coach, took }: { t: Thought; coach?: DecisionReview; took: string }) {
+function ThoughtView({ t, coach, took, bare = false }: { t: Thought; coach?: DecisionReview; took: string; bare?: boolean }) {
   const bestEv = t.options.length ? Math.max(...t.options.map((o) => o.ev)) : 0;
   const scale = Math.max(1, ...t.options.map((o) => Math.abs(o.ev)));
   return (
     <div className="thought">
-      {coach && (
+      {!bare && coach && (
         <div className={`coach ${coach.verdict}`}>
           <span className="verdict">{VERDICT_LABELS[coach.verdict]}</span>
           {coach.verdict !== "good" && <span className="best"> · better: {coach.best}</span>}
           <div>{coach.note}</div>
         </div>
       )}
-      {!coach && <p className="why">🤖 {t.summary}</p>}
+      {!bare && !coach && <p className="why">🤖 {t.summary}</p>}
 
       <h4>
         Hand: {t.myCards} {t.myHand ? `· ${t.myHand}` : ""} {t.street !== "preflop" && (t.inPosition ? "· in position" : "· out of position")}
@@ -146,6 +146,7 @@ export function ReviewViewer({
   thoughts,
   review,
   onClose,
+  simple = false,
 }: {
   hand: HandState;
   heroId: string;
@@ -153,7 +154,9 @@ export function ReviewViewer({
   thoughts: Record<number, Thought>;
   review?: HandReview;
   onClose: () => void;
+  simple?: boolean;
 }) {
+  const [showMaths, setShowMaths] = useState(!simple);
   const allSteps = useMemo(() => buildSteps(hand), [hand]);
   const [mineOnly, setMineOnly] = useState(false);
   const [revealAll, setRevealAll] = useState(false);
@@ -201,6 +204,7 @@ export function ReviewViewer({
         seats={seats}
         reveal={(id) => revealAll || (isFinal && shown.has(id))}
         highlightId={actor?.id ?? null}
+        simple={simple}
       />
 
       <div className="row stepper">
@@ -224,17 +228,32 @@ export function ReviewViewer({
                   <li key={i}>{describeEntry(e, hand)}</li>
                 ))}
             </ul>
-            {review && <p className="coach-summary">🎓 {review.summary}</p>}
+            {review && <p className="coach-summary">🎓 {simple && review.plainSummary ? review.plainSummary : review.summary}</p>}
           </>
         ) : (
           <>
             <h3>
               {step.entry!.street[0].toUpperCase() + step.entry!.street.slice(1)} · pot {potSize(step.state)}
             </h3>
-            <p className="took">{took}</p>
-            {thought ? (
-              <ThoughtView t={thought} coach={coach} took={tookLabel} />
-            ) : (
+            <p className="took">{step.entry ? describeEntry(step.entry, hand, simple) : took}</p>
+            {thought && simple && (
+              <>
+                {coach ? (
+                  <div className={`coach ${coach.verdict}`}>
+                    <span className="verdict">{VERDICT_LABELS[coach.verdict]}</span>
+                    <div>{coach.plain ?? coach.note}</div>
+                  </div>
+                ) : (
+                  <p className="why">🤖 {thought.plain ?? thought.summary}</p>
+                )}
+                <button className="small ghost" onClick={() => setShowMaths((x) => !x)}>
+                  {showMaths ? "Hide the maths" : "Show the maths"}
+                </button>
+              </>
+            )}
+            {thought && (!simple || showMaths) ? (
+              <ThoughtView t={thought} coach={coach} took={tookLabel} bare={simple} />
+            ) : thought ? null : (
               <p className="muted">
                 {actor?.id === heroId ? "Coach review is still loading…" : "Reasoning not stored for this hand (only the most recent hands keep full detail)."}
               </p>

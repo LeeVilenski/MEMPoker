@@ -9,7 +9,7 @@ export function CoachNote({ verdict, best, note }: { verdict: keyof typeof VERDI
   return (
     <div className={`coach ${verdict}`}>
       <span className="verdict">{VERDICT_LABELS[verdict]}</span>
-      {verdict !== "good" && <span className="best"> · better: {best}</span>}
+      {verdict !== "good" && <span className="best"> · better: {best.replace(/^Raise to /, "Raise to ").replace(/^Bet /, "Bet ")}</span>}
       <div>{note}</div>
     </div>
   );
@@ -19,10 +19,12 @@ export function HandLog({
   h,
   thoughts,
   review,
+  simple = false,
 }: {
   h: HandState;
   thoughts: Record<number, Thought>;
   review?: HandReview;
+  simple?: boolean;
 }) {
   const coachAt = new Map(review?.decisions.map((d) => [d.logIndex, d]) ?? []);
   return (
@@ -32,9 +34,9 @@ export function HandLog({
         const t = thoughts[i];
         return (
           <li key={i} className={e.kind === "street" ? "street" : ""}>
-            {describeEntry(e, h)}
-            {c && <CoachNote verdict={c.verdict} best={c.best} note={c.note} />}
-            {t && <div className="why">🤖 {t.summary}</div>}
+            {describeEntry(e, h, simple)}
+            {c && <CoachNote verdict={c.verdict} best={c.best} note={simple && c.plain ? c.plain : c.note} />}
+            {t && <div className="why">🤖 {simple && t.plain ? t.plain : t.summary}</div>}
           </li>
         );
       })}

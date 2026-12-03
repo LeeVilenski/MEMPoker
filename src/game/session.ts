@@ -47,6 +47,8 @@ export interface Settings {
   handsPerLevel: number;
   /** Event name when started from a preset. */
   eventName: string;
+  /** How the coach and bots explain themselves. */
+  explain: "simple" | "detailed";
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -66,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
   paid: 0,
   handsPerLevel: 0,
   eventName: "",
+  explain: "simple",
 };
 
 export interface SeatInfo {

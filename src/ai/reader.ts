@@ -172,7 +172,15 @@ export function readRanges(
             for (let i = 0; i < NUM_COMBOS; i++) if (w[i]) w[i] *= pPreflopCall(rel[i], defend);
             text = `Called ${raises === 1 ? "a raise" : `a ${raises + 1}-bet`} from ${e.position}${e.isAllIn ? " (all-in)" : ""}`;
           } else if (e.action === "raise") {
-            for (let i = 0; i < NUM_COMBOS; i++) if (w[i]) w[i] *= pPreflopRaise(rel[i], defend, m);
+            // Big re-raises are much stronger than ordinary 3-bets: a deep all-in
+            // or a 4-bet is almost always QQ+/AK, whatever the player's earlier range.
+            const deepShove = e.isAllIn && e.to / bb > 25;
+            const topShare = deepShove ? (raises >= 2 ? 0.035 : 0.05) * m.looseness * m.bluffiness ** 0.5 : raises >= 2 ? 0.06 * m.looseness : 0;
+            if (topShare > 0) {
+              for (let i = 0; i < NUM_COMBOS; i++) if (w[i]) w[i] *= Math.max(0.003, 1 / (1 + Math.exp(-(abs[i] - (1 - topShare)) / 0.01)));
+            } else {
+              for (let i = 0; i < NUM_COMBOS; i++) if (w[i]) w[i] *= pPreflopRaise(rel[i], defend, m);
+            }
             text = `${raises + 2}-bet to ${e.to} from ${e.position}${e.isAllIn ? " (all-in)" : ""}`;
           } else if (e.action === "check") {
             text = "Checked";
