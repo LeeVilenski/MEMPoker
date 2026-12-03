@@ -307,113 +307,113 @@ function classOfThought(t: Thought): string {
 
 function plainNote(d: DecisionReview, took: PlayerAction, bb: number, wasAllIn: boolean): string {
   const t = d.thought;
-  const out: string[] = [];
   const good = d.verdict === "good";
   const bt = bestType(d.best);
 
-  // Preflop decisions in unopened pots: which hands to play from which seat.
+  // Preflop chart decisions need a different explanation from postflop EV decisions.
   if (t.kind === "chart" && t.chart) {
     const hand = handName(classOfThought(t) || t.myHand);
     const Hand = hand.charAt(0).toUpperCase() + hand.slice(1);
     const seat = seatAdvice(t.chart.position);
+
     if (t.chart.mode === "push") {
-      out.push(`You only had ${(t.chart.bbs ?? 0).toFixed(0)} big blinds left, so the choice is all-in or fold, nothing in between.`);
-      if (took.type === "raise" && !wasAllIn) out.push(`A small raise uses up chips you can't spare and lets others go all-in over you. ${bt === "fold" ? "This hand was a fold." : "Go all-in instead."}`);
-      else if (took.type === "raise") out.push(good ? `${Hand} is good enough to go all-in. Good.` : `${Hand} is too weak to go all-in from ${seat}. Fold it.`);
-      else if (took.type === "fold") out.push(good ? `${Hand} isn't good enough. Good fold.` : `${Hand} is good enough to go all-in from ${seat}. Folding lets the blinds eat your stack.`);
-      else out.push(`Don't just call. Go all-in or fold.`);
-      if ((t.riskFactor ?? 1) > 1.1) out.push("Near the money, be a bit more careful than usual.");
-      return out.join(" ");
+      const stack = (t.chart.bbs ?? 0).toFixed(0);
+      if (took.type === "raise" && !wasAllIn) {
+        return `With only ${stack} big blinds, this is an all-in-or-fold spot. ${bt === "fold" ? "Your hand wasn't strong enough to continue." : "Go all-in rather than making a smaller raise."}`;
+      }
+      if (took.type === "raise") {
+        return good
+          ? `${Hand} is strong enough to go all-in from ${seat}. Good shove.`
+          : `${Hand} is too weak to shove from ${seat}. Fold instead.`;
+      }
+      if (took.type === "fold") {
+        return good
+          ? `${Hand} isn't strong enough to shove from ${seat}. Good fold.`
+          : `${Hand} is strong enough to go all-in from ${seat}; folding gives up a profitable chance to build your stack.`;
+      }
+      return `With only ${stack} big blinds, choose between going all-in and folding. Calling isn't a good option here.`;
     }
-    if (took.type === "check") return good ? "You got to see the flop for free. Fine." : `${Hand} is strong enough to raise here rather than just check.`;
-    if (took.type === "raise") return good ? `Good raise. ${Hand} is strong enough to play from ${seat}.` : `Too loose. From ${seat}, only play your better hands. ${Hand} isn't one, so fold it.`;
-    if (took.type === "call")
-      return `Avoid just calling the big blind (called "limping"). With ${hand} from ${seat}, ${bt === "raise" ? "raise instead: you'll often win the blinds straight away, and you take control of the hand" : "fold instead: it isn't strong enough from here"}.`;
-    return good ? `Good fold. ${Hand} isn't strong enough from ${seat}.` : `Too tight. ${Hand} is a good hand from ${seat}: raise it.`;
+
+    if (took.type === "check") {
+      return good
+        ? "You got to see the flop for free. Checking is fine."
+        : `${Hand} is strong enough to raise here rather than give the limpers a free flop.`;
+    }
+    if (took.type === "raise") {
+      return good
+        ? `${Hand} is a good hand to raise from ${seat}.`
+        : `${Hand} is too weak to open from ${seat}. Fold it and wait for a better spot.`;
+    }
+    if (took.type === "call") {
+      return bt === "raise"
+        ? `${Hand} is worth raising from ${seat}. Just calling gives up the chance to win the blinds and take the initiative.`
+        : `${Hand} isn't strong enough to play from ${seat}. Fold rather than just calling the big blind.`;
+    }
+    return good
+      ? `${Hand} is too weak to open from ${seat}. Good fold.`
+      : `${Hand} is strong enough to raise from ${seat}. Folding is too cautious.`;
   }
 
-  // Explain the opponent model as an estimate based on their actions, never as
-  // knowledge of their hidden cards.
+  // Keep the opponent read short: it is an estimate, not a claim to know their cards.
   const read = t.reads.find((r) => r.steps.length) ?? t.reads[0];
-  if (read) {
-    const action = read.steps.at(-1)?.text;
-    const position = read.position ? ` from ${seatAdvice(read.position, "me")}` : "";
-    out.push(`${read.name}${position}${action ? ` (${action.toLowerCase()})` : ""} is estimated to have ${likelyHands(read.breakdown)}. This is a range of possible hands inferred from the betting, not a claim that we know their cards.`);
-  } else {
-    out.push("There isn't enough opponent action to build a useful range estimate, so treat the percentages below as rough.");
-  }
+  const readText = read
+    ? `${read.steps.at(-1)?.text ? `${read.name} ${read.steps.at(-1)!.text.toLowerCase()}, so the model puts them` : `The model puts ${read.name}`} mostly on ${likelyHands(read.breakdown)}.`
+    : "There isn't enough betting information for a useful read on the opponent.";
 
   const eq = t.equity ?? 0;
-  const yourHand = t.myHand ? plainHolding(t.myHand) : "your hand";
-  const opponentLabel = t.reads.length > 1 ? "the opponents' estimated ranges" : read ? `${read.name}'s estimated range` : "the possible hands";
-  out.push(`With ${t.street === "preflop" ? handName(t.myHand) : yourHand}, you'd win ${chance(eq)} against ${opponentLabel} if the hand were dealt out from here. This is not a comparison against every random hand.`);
-
-  const ctx = t.context;
-  const need = t.requiredEquity ?? t.potOdds;
-  if (t.potOdds !== undefined && ctx && ctx.callAmount > 0) {
-    const total = ctx.pot + ctx.callAmount;
-    out.push(`The pot is ${ctx.pot.toLocaleString("en-GB")} and it costs ${ctx.callAmount.toLocaleString("en-GB")} to call. If you call, the pot would be ${total.toLocaleString("en-GB")}. So you're risking ${ctx.callAmount.toLocaleString("en-GB")} to win the ${ctx.pot.toLocaleString("en-GB")} already there: ${ctx.callAmount.toLocaleString("en-GB")} ÷ ${total.toLocaleString("en-GB")} = ${pct(t.potOdds)}. That's the break-even win rate before future betting. Chips you've already put in are part of the pot; they aren't an extra reason to call.`);
-    if ((t.riskFactor ?? 1) > 1.05 && need !== undefined)
-      out.push(`Tournament pressure raises the practical target to about ${pct(need)}, because losing chips can cost more than winning the same amount gains.`);
-    else
-      out.push(`You therefore need to win at least about ${pct(t.potOdds)} of the time for a call to break even. Our estimate is ${comparedTo(eq, t.potOdds)}.`);
-  }
+  const yourHand = t.street === "preflop" ? handName(t.myHand) : plainHolding(t.myHand);
+  const equityText = `With ${yourHand}, you're estimated to win ${chance(eq)} against that range.`;
 
   const mine = t.options.find((o) => o.label === d.took);
   const bestOpt = t.options.find((o) => o.label === d.best);
-  const chosenOpt = bestOpt ?? mine;
-  const value = (chosenOpt?.equityWhenCalled ?? 0) >= 0.5 || eq >= 0.55;
-  const fe = chosenOpt?.foldEquity ?? 0;
-  const tt = took.type;
+  const recommended = bestOpt ?? mine;
+  const chosen = mine ?? recommended;
+  const valueBet = (recommended?.equityWhenCalled ?? 0) >= 0.5 || eq >= 0.55;
+  const foldEquity = recommended?.foldEquity ?? 0;
+  const action = took.type;
 
-  const board = ctx?.board ?? [];
-  const ranks = board.map((card) => card.startsWith("10") ? "T" : card[0]);
-  const pairedRank = ranks.find((rank, i) => ranks.indexOf(rank) !== i);
-  if (board.length >= 3 && pairedRank) {
-    const label = pairedRank === "T" ? "tens" : pairedRank === "A" ? "aces" : pairedRank === "K" ? "kings" : pairedRank === "Q" ? "queens" : pairedRank === "J" ? "jacks" : pairedRank === "9" ? "nines" : pairedRank === "8" ? "eights" : pairedRank === "7" ? "sevens" : pairedRank === "6" ? "sixes" : pairedRank === "5" ? "fives" : pairedRank === "4" ? "fours" : pairedRank === "3" ? "threes" : "twos";
-    const suits = new Set(board.map((card) => card.slice(-1))).size;
-    const texture = suits === 3 ? "rainbow, so there is no flush draw yet" : suits === 2 ? "two-tone, so a flush draw is possible" : "monotone, so a flush is already possible";
-    out.push(`The flop is ${board.join(", ")}: it is paired with ${label} and is ${texture}. The pair removes some combinations containing a ${pairedRank}, while many hands that raised before the flop will not have connected strongly. That doesn't prove ${read?.name ?? "the opponent"} missed; it is one reason a bluff may work when their estimated range also contains plenty of missed hands.`);
-  }
-
+  let decision: string;
   if (good) {
-    if (d.best !== d.took) out.push("The alternatives are close in estimated value here; either choice is reasonable.");
-    else if (tt === "call") out.push("Calling is reasonable because your estimated chance of winning is high enough for the price.");
-    else if (tt === "fold") out.push("Folding is right: the price is not good enough against the estimated range.");
-    else if (tt === "check") out.push("Checking keeps the pot smaller when betting is not clearly better.");
-    else if (value) out.push("This is a value bet: the model expects you to be ahead often enough when called.");
-    else out.push(`This is a bluff: the model estimates that the opponent(s) fold about ${chance(mine?.foldEquity ?? fe)} of the time. You are trying to win the pot now, not because Jack-high is likely to win at showdown.`);
+    if (d.best !== d.took) {
+      decision = `${d.took} was also reasonable; the alternatives are very close in value.`;
+    } else if (action === "fold") {
+      decision = "Folding was right: continuing would cost too much against that range.";
+    } else if (action === "call") {
+      decision = t.potOdds !== undefined && eq >= t.potOdds
+        ? `Calling was right: your estimated ${chance(eq)} chance to win is enough for the price.`
+        : "Calling was the best option available.";
+    } else if (action === "check") {
+      decision = "Checking was right; betting wasn't expected to make enough better hands fold.";
+    } else if (valueBet) {
+      decision = "Good value bet: worse hands are expected to call often enough.";
+    } else {
+      decision = `Good bluff: the model expects them to fold about ${chance(chosen?.foldEquity ?? foldEquity)} of the time.`;
+    }
+  } else if (bt === "check") {
+    decision = `Checking was better. Your bet was unlikely to make enough hands fold, and you're usually behind when called.`;
+  } else if (bt === "fold") {
+    decision = action === "call"
+      ? "Folding was better: you aren't expected to win often enough to justify the call."
+      : "Folding was better. The opponent is unlikely to fold, and you're usually behind when called.";
+  } else if (bt === "call") {
+    decision = action === "fold"
+      ? `Calling was better: your estimated ${chance(eq)} chance to win was enough for the price.`
+      : "Calling was better than raising; a raise mostly gets action from stronger hands.";
+  } else if (bt === "bet" || bt === "raise" || bt === "all-in") {
+    if (action === "bet" || action === "raise") {
+      decision = `The idea to bet was right, but ${d.best} was a better size.`;
+    } else if (valueBet) {
+      decision = `You should bet for value: worse hands are expected to call often enough.`;
+    } else {
+      decision = `You should bluff: the model expects them to fold about ${chance(foldEquity)} of the time.`;
+    }
   } else {
-    if ((bt === "bet" || bt === "raise") && (tt === "bet" || tt === "raise")) {
-      out.push(`Betting was right, but the recommended size is ${d.best}.`);
-    } else if (bt === "fold") {
-      out.push(tt === "call" ? "Folding was better: the estimated chance of winning does not justify the price." : "The opponent is not expected to fold often enough, and when called you are usually behind. Folding was better.");
-    } else if (bt === "call") {
-      out.push(tt === "fold" ? "You should have called: your estimated chance of winning beats the price." : "Just call: raising mostly gets action from hands that are doing well against you.");
-    } else if (bt === "check") {
-      out.push("Checking was better: the bluff is not expected to make enough hands fold, and you are usually behind when called.");
-    } else if (bt === "bet" || bt === "raise" || bt === "all-in") {
-      if (value) out.push("You should bet for value: the model expects worse hands to continue often enough.");
-      else out.push(`You should bluff: the model estimates the opponent(s) fold about ${chance(fe)} of the time, which makes taking the pot immediately worthwhile.`);
-    }
-    if (chosenOpt?.action.type === "bet" || chosenOpt?.action.type === "raise") {
-      const amount = Math.max(0, chosenOpt.action.to - (ctx?.heroCommittedStreet ?? 0));
-      const fraction = ctx && ctx.pot > 0 ? amount / ctx.pot : undefined;
-      if (amount > 0) out.push(`Recommended size: ${amount.toLocaleString("en-GB")} chips${fraction !== undefined ? ` (about ${Math.round(fraction * 100)}% of the ${ctx!.pot.toLocaleString("en-GB")} pot)` : ""}.`);
-    }
-    if (d.evLoss >= bb) out.push(`Estimated cost: about ${(d.evLoss / bb).toFixed(1)} big blinds over many similar decisions.`);
+    decision = `${d.best} was the better choice here.`;
   }
 
-  // When recommending a bluff, make the suggested size explicit even if the
-  // chosen action was a check/fold. This is a teaching recommendation, not a
-  // guarantee that the opponent will fold.
-  if ((bt === "bet" || bt === "raise") && chosenOpt && (chosenOpt.action.type === "bet" || chosenOpt.action.type === "raise")) {
-    const amount = Math.max(0, chosenOpt.action.to - (ctx?.heroCommittedStreet ?? 0));
-    const fraction = ctx && ctx.pot > 0 ? amount / ctx.pot : undefined;
-    if (amount > 0 && !out.some((line) => line.startsWith("Recommended size:")))
-      out.push(`Suggested bet: ${amount.toLocaleString("en-GB")} chips${fraction !== undefined ? ` (about ${Math.round(fraction * 100)}% of the pot)` : ""}.`);
-  }
-  return out.join(" ");
+  const parts = [readText, equityText, decision];
+  if (d.evLoss >= bb) parts.push(`Estimated cost: ${(d.evLoss / bb).toFixed(1)} big blinds.`);
+  return parts.join(" ");
 }
 
 function plainSummary(
