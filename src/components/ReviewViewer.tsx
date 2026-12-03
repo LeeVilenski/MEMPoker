@@ -158,7 +158,7 @@ export function ReviewViewer({
 }) {
   const [showMaths, setShowMaths] = useState(!simple);
   const allSteps = useMemo(() => buildSteps(hand), [hand]);
-  const [mineOnly, setMineOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useState(true);
   const [revealAll, setRevealAll] = useState(false);
   const steps = mineOnly ? allSteps.filter((s) => !s.entry || s.entry.playerId === heroId) : allSteps;
   const [idx, setIdx] = useState(0);
@@ -177,6 +177,9 @@ export function ReviewViewer({
     if (e.action === "raise") return `Raise to ${e.to}`;
     return e.action[0].toUpperCase() + e.action.slice(1);
   })();
+  const goodCount = review?.decisions.filter((d) => d.verdict === "good").length ?? 0;
+  const improveCount = review?.decisions.filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake").length ?? 0;
+  const biggest = review?.decisions.filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake").sort((a, b) => b.evLoss - a.evLoss)[0];
 
   return (
     <div className="viewer">
@@ -197,6 +200,21 @@ export function ReviewViewer({
           <input type="checkbox" checked={revealAll} onChange={(e) => setRevealAll(e.target.checked)} /> Show everyone&apos;s cards
         </label>
       </div>
+
+      {review && (
+        <section className="review-overview" aria-label="Hand coaching summary">
+          <div className="review-overview-head">
+            <b>Your decisions</b>
+            <span>{goodCount} good · {improveCount} to work on · {review.decisions.length} reviewed</span>
+          </div>
+          <p>{simple && review.plainSummary ? review.plainSummary : review.summary}</p>
+          {biggest && (
+            <div className="focus-line">
+              <b>Biggest opportunity:</b> {biggest.street} — {biggest.took} rather than {biggest.best}.
+            </div>
+          )}
+        </section>
+      )}
 
       <Table
         hand={step.state}
@@ -240,12 +258,26 @@ export function ReviewViewer({
               <>
                 {coach ? (
                   <div className={`coach ${coach.verdict}`}>
-                    <span className="verdict">{VERDICT_LABELS[coach.verdict]}</span>
-                    <div>{coach.plain ?? coach.note}</div>
+                    <span className="verdict">Coach's verdict: {VERDICT_LABELS[coach.verdict]}</span>
+                    <div className="coach-explanation">{coach.plain ?? coach.note}</div>
+                    {coach.verdict !== "good" && (
+                      <div className="coach-alternative"><b>Better choice:</b> {coach.best}</div>
+                    )}
+                    {coach.evLoss > 0 && <div className="muted tiny">Estimated difference: {coach.evLoss.toFixed(1)} chips. This is an estimate, not a guaranteed result.</div>}
                   </div>
                 ) : (
                   <p className="why">🤖 {thought.plain ?? thought.summary}</p>
                 )}
+                <details className="beginner-glossary">
+                  <summary>Quick poker glossary</summary>
+                  <dl>
+                    <dt>Chance to win</dt><dd>How often this hand is expected to win against the opponents' estimated hands.</dd>
+                    <dt>Pot odds</dt><dd>The price of calling compared with the money already in the pot.</dd>
+                    <dt>Opponent's range</dt><dd>The collection of hands they might have. It is an estimate based on their actions, not a known fact.</dd>
+                    <dt>Expected value</dt><dd>The average result of making the same decision many times. A good decision can still lose this hand.</dd>
+                    <dt>Position</dt><dd>How late you act in a betting round. Acting later gives you more information.</dd>
+                  </dl>
+                </details>
                 <button className="small ghost" onClick={() => setShowMaths((x) => !x)}>
                   {showMaths ? "Hide the maths" : "Show the maths"}
                 </button>
