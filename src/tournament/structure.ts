@@ -45,21 +45,28 @@ export function paidPlaces(field: number): number {
  * Prize for each paid place (index 0 = winner). Steep at the top like real
  * events, with the min-cash around 1.5–2× the buy-in for big fields.
  */
-export function payouts(field: number, buyIn: number): number[] {
+export function payouts(field: number, buyIn: number, paidOverride?: number): number[] {
   const pool = field * buyIn;
-  const paid = paidPlaces(field);
+  const paid = paidOverride ? Math.max(1, Math.min(field, paidOverride)) : paidPlaces(field);
+  if (paidOverride && paid > 3 && (field > 20 || paid !== paidPlaces(field))) return powerLawPayouts(field, buyIn, paid);
   if (paid === 1) return [pool];
   if (field <= 10) {
     const table: Record<number, number[]> = { 2: [0.65, 0.35], 3: [0.5, 0.3, 0.2] };
     return table[paid].map((f) => Math.round(pool * f));
   }
   if (field <= 20) return [0.4, 0.3, 0.18, 0.12].map((f) => Math.round(pool * f));
+  return powerLawPayouts(field, buyIn, paid);
+}
 
+function powerLawPayouts(field: number, buyIn: number, paid: number): number[] {
+  const pool = field * buyIn;
   const minCash = buyIn * (field >= 500 ? 1.5 : field >= 100 ? 1.75 : 2);
   // Power-law above the min-cash, solved so everything sums to the pool.
   const spare = pool - minCash * paid;
   const alpha = 1.05;
-  const w = Array.from({ length: paid }, (_, i) => 1 / (i + 1) ** alpha);
+  // Weights fall to zero at the last paid place, so the min-cash is exactly minCash.
+  const last = 1 / paid ** alpha;
+  const w = Array.from({ length: paid }, (_, i) => 1 / (i + 1) ** alpha - last);
   const wsum = w.reduce((a, b) => a + b, 0);
   const out = w.map((x) => Math.round(minCash + (spare * x) / wsum));
   out[0] += pool - out.reduce((a, b) => a + b, 0); // rounding

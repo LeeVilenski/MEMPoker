@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PROFILES } from "@/ai/profiles";
 import { modelsFor, trackHands } from "@/ai/tracker";
-import { bubbleFactorFor, completeRound } from "@/tournament/field";
+import { bubbleFactorFor } from "@/tournament/field";
 import { commitToSeed } from "@/engine/cards";
 import { publicView } from "@/engine/game";
 import type { PlayerAction } from "@/engine/types";
@@ -85,6 +85,23 @@ export function useSession() {
     };
   }, [hand]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Tournaments: the rest of the field finishes the round in the background worker.
+  const roundPending = !!session?.roundPending;
+  useEffect(() => {
+    if (!session?.tournament || !roundPending || !hand?.isComplete) return;
+    const t = session.tournament;
+    let cancelled = false;
+    ai.round({ type: "round", t, heroHand: hand })
+      .then((next) => {
+        if (cancelled) return;
+        setSession((s) => (s && s.roundPending && s.hand === hand ? { ...s, tournament: next, roundPending: false } : s));
+      })
+      .catch((err) => console.error("Round failed", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [roundPending, hand]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Coach review when a hand finishes.
   useEffect(() => {
     if (!hand?.isComplete) return;
@@ -131,12 +148,17 @@ export function useSession() {
         setSimulating(false);
         return;
       }
-      let t = s.tournament;
-      for (let i = 0; i < 15 && !t.finished; i++) t = completeRound(t, null);
-      const next = { ...s, tournament: t };
-      sessionRef.current = next;
-      setSession(next);
-      setTimeout(step, 16);
+      // Bigger chunks for bigger fields would freeze progress updates; ~15 rounds is smooth.
+      ai.round({ type: "round", t: s.tournament, heroHand: null, rounds: 15 })
+        .then((t) => {
+          const cur = sessionRef.current;
+          if (!cur?.tournament || cur.tournament.config.seed !== t.config.seed) return setSimulating(false);
+          const next = { ...cur, tournament: t };
+          sessionRef.current = next;
+          setSession(next);
+          setTimeout(step, 0);
+        })
+        .catch(() => setSimulating(false));
     };
     step();
   }, []);

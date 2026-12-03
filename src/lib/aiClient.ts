@@ -6,6 +6,7 @@
 import type { HandReview } from "@/ai/coach";
 import type { ThinkingDecision } from "@/ai/rangeBot";
 import type { AiRequest } from "@/ai/service";
+import type { TournamentState } from "@/tournament/field";
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
@@ -58,4 +59,5 @@ async function run(req: AiRequest): Promise<unknown> {
 export const ai = {
   decide: (req: Extract<AiRequest, { type: "decide" }>) => run(req) as Promise<ThinkingDecision>,
   review: (req: Extract<AiRequest, { type: "review" }>) => run(req) as Promise<HandReview>,
+  round: (req: Extract<AiRequest, { type: "round" }>) => run(req) as Promise<TournamentState>,
 };

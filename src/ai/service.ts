@@ -3,14 +3,20 @@ import type { HandState, PublicHandState } from "@/engine/types";
 import { reviewHand, type HandReview } from "./coach";
 import type { OpponentModel } from "./likelihood";
 import { createRangeBot, type BotProfile, type ThinkingDecision } from "./rangeBot";
+import { completeRound, type TournamentState } from "@/tournament/field";
 
 export type AiRequest =
   | { type: "decide"; profile: BotProfile; seed: string; view: PublicHandState; models: Record<string, OpponentModel>; riskFactor?: number }
-  | { type: "review"; hand: HandState; heroId: string; models: Record<string, OpponentModel>; riskFactor?: number };
+  | { type: "review"; hand: HandState; heroId: string; models: Record<string, OpponentModel>; riskFactor?: number }
+  /** Finish a tournament round (your table's hand + every other table), or several rounds after you've busted. */
+  | { type: "round"; t: TournamentState; heroHand: HandState | null; rounds?: number };
 
-export type AiResponse<R extends AiRequest> = R extends { type: "decide" } ? ThinkingDecision : HandReview;
-
-export function handleRequest(req: AiRequest): ThinkingDecision | HandReview {
+export function handleRequest(req: AiRequest): ThinkingDecision | HandReview | TournamentState {
+  if (req.type === "round") {
+    let t = completeRound(req.t, req.heroHand);
+    for (let i = 1; i < (req.rounds ?? 1) && !t.finished; i++) t = completeRound(t, null);
+    return t;
+  }
   if (req.type === "decide") {
     // Only the public view is ever passed in: no opponent cards, deck or seed.
     return createRangeBot(req.profile, req.seed, () => req.models).decide(req.view, [], req.riskFactor ?? 1) as ThinkingDecision;

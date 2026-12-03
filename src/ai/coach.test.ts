@@ -4,7 +4,7 @@ import type { HandState, PlayerAction } from "@/engine/types";
 import { riggedDeck } from "@/test/rig";
 import { reviewHand } from "./coach";
 
-const play = (s: HandState, ...a: PlayerAction[]) => a.reduce(applyAction, s);
+const play = (s: HandState, ...a: PlayerAction[]) => a.reduce((x, y) => applyAction(x, y), s);
 
 // p0 = bot on the button, p1 = human in the big blind. Deal order: p1, p0.
 function riverFacingBet(heroCards: string, betTo: number, heroAction: PlayerAction): HandState {

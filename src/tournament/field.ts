@@ -10,6 +10,7 @@ import { createRng, type Rng } from "@/engine/cards";
 import { applyAction, startHand } from "@/engine/game";
 import type { HandConfig, HandState } from "@/engine/types";
 import { simDecide, type SimContext } from "./simBot";
+import type { Currency } from "./presets";
 import { blindLevels, bubbleFactorApprox, bubbleFactorICM, paidPlaces, payouts, SPEEDS, type Level, type Speed } from "./structure";
 
 export interface TournamentConfig {
@@ -20,6 +21,13 @@ export interface TournamentConfig {
   buyIn: number;
   mix: "mixed" | "solid";
   seed: string;
+  /** Event name (presets), e.g. "WSOP Main Event". */
+  name?: string;
+  currency?: Currency;
+  /** Real number of paid places, if known; otherwise ~15%. */
+  paid?: number;
+  /** Overrides the structure's hands per level. */
+  handsPerLevel?: number;
 }
 
 export interface Entrant {
@@ -83,9 +91,14 @@ export function ordinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-export function formatMoney(x: number): string {
-  return `£${Math.round(x).toLocaleString("en-GB")}`;
+export function formatMoney(x: number, currency: Currency = "£"): string {
+  return `${currency}${Math.round(x).toLocaleString("en-GB")}`;
 }
+
+/** Hands per blind level for this tournament. */
+export const levelHands = (t: Pick<TournamentState, "config">) => t.config.handsPerLevel ?? SPEEDS[t.config.speed].handsPerLevel;
+
+const money = (t: TournamentState, x: number) => formatMoney(x, t.config.currency);
 
 export function createTournament(config: TournamentConfig, heroName = "You", heroId = "you"): TournamentState {
   const rng = createRng(`${config.seed}/setup`);
@@ -137,9 +150,15 @@ export function createTournament(config: TournamentConfig, heroName = "You", her
     entrants,
     tables,
     heroId,
-    prizes: payouts(n, config.buyIn),
+    prizes: payouts(n, config.buyIn, config.paid),
     remaining: n,
-    feed: [{ hand: 0, kind: "info", text: `${n} players, ${paidPlaces(n)} paid. Prize pool ${formatMoney(n * config.buyIn)}.` }],
+    feed: [
+      {
+        hand: 0,
+        kind: "info",
+        text: `${config.name ? `${config.name}: ` : ""}${n.toLocaleString()} players, ${(config.paid ?? paidPlaces(n)).toLocaleString()} paid. Prize pool ${formatMoney(n * config.buyIn, config.currency)}.`,
+      },
+    ],
     history: [{ hand: 0, stack: config.startingStack, avg: config.startingStack, left: n, level: 1 }],
     finished: false,
   };
@@ -201,7 +220,7 @@ function simulateTableHand(t: TournamentState, table: SimTable, rng: Rng): Bust[
   };
   let s: HandState = startHand(config);
   let guard = 0;
-  while (!s.isComplete && guard++ < 200) s = applyAction(s, simDecide(s, rng, ctx));
+  while (!s.isComplete && guard++ < 200) s = applyAction(s, simDecide(s, rng, ctx), { inPlace: true });
   const busts: Bust[] = [];
   for (const p of s.players) {
     t.entrants[p.id].stack = p.stack;
@@ -254,7 +273,7 @@ export function eliminate(t: TournamentState, busts: Bust[]) {
       hand: t.round,
       kind: "bust",
       text: `${k === 2 ? "Double" : k === 3 ? "Triple" : `${k}-way`} elimination during hand-for-hand: ${list} tie for ${ordinal(best)}${
-        pool ? ` and split ${formatMoney(pool)} (${formatMoney(share)} each)` : ""
+        pool ? ` and split ${money(t, pool)} (${money(t, share)} each)` : ""
       }`,
     });
     if (wasAbove && t.remaining <= paid) t.feed.push({ hand: t.round, kind: "bubble", text: `The bubble has burst! Everyone left is in the money.` });
@@ -281,7 +300,7 @@ export function eliminate(t: TournamentState, busts: Bust[]) {
       t.feed.push({
         hand: t.round,
         kind: "bust",
-        text: `${isHero ? "You" : e.name} ${isHero ? "bust" : "busts"} in ${ordinal(place)}${e.prize ? ` (${formatMoney(e.prize)})` : ""}${heroSeated && !isHero ? " at your table" : ""}`,
+        text: `${isHero ? "You" : e.name} ${isHero ? "bust" : "busts"} in ${ordinal(place)}${e.prize ? ` (${money(t, e.prize)})` : ""}${heroSeated && !isHero ? " at your table" : ""}`,
       });
     }
     if (place === paid + 1) t.feed.push({ hand: t.round, kind: "bubble", text: `The bubble has burst! Everyone left is in the money.` });
@@ -295,7 +314,7 @@ function crownWinner(t: TournamentState) {
     winner.place = 1;
     winner.prize = t.prizes[0];
     t.finished = true;
-    t.feed.push({ hand: t.round, kind: "final", text: `${winner.id === t.heroId ? "You win" : `${winner.name} wins`} the tournament! (${formatMoney(winner.prize)})` });
+    t.feed.push({ hand: t.round, kind: "final", text: `${winner.id === t.heroId ? "You win" : `${winner.name} wins`} the tournament! (${money(t, winner.prize)})` });
   }
 }
 
@@ -375,7 +394,7 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
 
   t.round++;
   t.handsAtLevel++;
-  if (!t.finished && t.handsAtLevel >= SPEEDS[t.config.speed].handsPerLevel) {
+  if (!t.finished && t.handsAtLevel >= levelHands(t)) {
     t.levelIndex++;
     t.handsAtLevel = 0;
     const lv = currentLevel(t);

@@ -282,3 +282,9 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .phand.mine { background: var(--gold); color: #1a1a1a; font-size: 0.72rem; }
 .money-input { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
 .money-input .num-input { width: 100px; }
+.presets-list { display: grid; gap: 6px; }
+.preset { display: grid; gap: 2px; text-align: left; background: #1b3a2e; border: 1px solid #2f5a48; padding: 8px 10px; }
+.preset span { font-size: 0.74rem; font-weight: 400; color: var(--muted); }
+.preset.on { background: #3a2f12; border-color: var(--gold); }
+.preset.on span { color: #e9dcb4; }
+.tbar-name { font-weight: 700; color: var(--gold); font-size: 0.86rem; }

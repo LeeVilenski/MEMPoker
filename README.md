@@ -65,12 +65,18 @@ By default it assumes you bluff a little less than a perfectly balanced player, 
 ## Tournaments
 
 - **Structure:** WSOP-style levels from 100/200 with a 200 big-blind ante; Turbo (6 hands a level), Standard (10) or Deep (20).
-- **Field:** 2–2,000 players, 6- or 9-max tables. Your table is played with the full AI; every other table plays one hand with fast chart-based bots each time you do. Eliminations get finishing places; tables are broken and balanced like a tournament director would.
+- **Field:** 2–10,000 players, 6- or 9-max tables. Your table is played with the full AI; every other table plays one hand with fast chart-based bots each time you do. Eliminations get finishing places; tables are broken and balanced like a tournament director would.
 - **Payouts:** about 15% of the field paid (sit-and-go splits for small fields), steep at the top, min-cash ~1.5–2× buy-in.
 - **Tournament thinking:** under ~12 BB the bots (and the coach) play push/fold with near-Nash widths. Near the bubble and at the final table, a bubble factor (exact ICM when 12 or fewer are left, approximated before) makes calls risking your stack need more equity, and the coach explains the difference from plain pot odds.
 - **Status bar:** level and blinds, players left, average stack, your stack in BB, your chip rank, Harrington M with zone advice, and a bubble alert.
 - After you bust, "Watch the rest" simulates the tournament to the end and shows the final results.
 - **Hand-for-hand** starts when the field is within one bust per table of the money. Players who bust on the same hand at different tables tie and split the prize for those places, as at the WSOP Main Event bubble.
+
+### Real events
+
+One-tap presets for recent WSOP events with their real field size, buy-in and currency, table size, starting stack, paid places and relative level length: the 2026 Main Event (9,208 players, 1,383 paid, $15,000 min-cash), the 2025 WSOP Europe Main, Mini Main and Colossus, and the $25k, $25k 6-max, $50k, $100k and $250k High Rollers (`src/tournament/presets.ts`). Live levels are 60–120 minutes, so level lengths are scaled (2-hour levels → 24 hands) to keep each event's pace relative to the others. Prize pools don't deduct the house fee.
+
+The rest of the field is simulated in the Web Worker, so even a 9,208-player field only adds a fraction of a second between your hands.
 
 ### How realistic is the field?
 

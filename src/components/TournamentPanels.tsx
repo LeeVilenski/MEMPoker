@@ -3,21 +3,22 @@
 import {
   averageStack,
   currentLevel,
-  formatMoney,
+  formatMoney as fmt,
   heroAlive,
+  levelHands,
   ordinal,
   results,
   standings,
   type TournamentState,
 } from "@/tournament/field";
-import { mRatio, SPEEDS, zoneFor } from "@/tournament/structure";
+import { mRatio, zoneFor } from "@/tournament/structure";
 
 const k = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}m` : x >= 1e4 ? `${(x / 1e3).toFixed(1)}k` : x.toLocaleString());
 
 /** Level, field and your stack health, shown above the table. */
 export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack: number }) {
   const lv = currentLevel(t);
-  const handsLeft = SPEEDS[t.config.speed].handsPerLevel - t.handsAtLevel;
+  const handsLeft = levelHands(t) - t.handsAtLevel;
   const paid = t.prizes.length;
   const m = mRatio(heroStack, lv);
   const zone = zoneFor(m);
@@ -25,6 +26,7 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
   const toMoney = t.remaining - paid;
   return (
     <div className="tbar">
+      {t.config.name && <div className="tbar-name">{t.config.name}</div>}
       <div className="tbar-row">
         <span>
           <b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}
@@ -33,7 +35,7 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
       </div>
       <div className="tbar-row">
         <span>
-          {t.remaining.toLocaleString()}/{t.config.field.toLocaleString()} left · {paid} paid
+          {t.remaining.toLocaleString()}/{t.config.field.toLocaleString()} left · {paid.toLocaleString()} paid
         </span>
         <span className="muted">avg {k(Math.round(averageStack(t)))}</span>
       </div>
@@ -124,14 +126,14 @@ export function TournamentPanel({ t }: { t: TournamentState }) {
       </details>
       <details>
         <summary>
-          <b>Payouts</b> · pool {formatMoney(t.config.field * t.config.buyIn)}
+          <b>Payouts</b> · pool {fmt(t.config.field * t.config.buyIn, t.config.currency)}
         </summary>
         <table className="hud-table">
           <tbody>
             {t.prizes.slice(0, 9).map((p, i) => (
               <tr key={i}>
                 <td>{ordinal(i + 1)}</td>
-                <td>{formatMoney(p)}</td>
+                <td>{fmt(p, t.config.currency)}</td>
               </tr>
             ))}
             {t.prizes.length > 9 && (
@@ -140,7 +142,7 @@ export function TournamentPanel({ t }: { t: TournamentState }) {
                   {ordinal(10)}–{ordinal(t.prizes.length)}
                 </td>
                 <td>
-                  {formatMoney(t.prizes[t.prizes.length - 1])} – {formatMoney(t.prizes[9])}
+                  {fmt(t.prizes[t.prizes.length - 1], t.config.currency)} – {fmt(t.prizes[9], t.config.currency)}
                 </td>
               </tr>
             )}
@@ -171,7 +173,7 @@ export function TournamentResult({
     <div className="result tresult">
       <p className="big">{won ? "🏆 You won the tournament!" : `You finished ${ordinal(me.place!)} of ${t.config.field.toLocaleString()}`}</p>
       <p className={prize > 0 ? "win" : "muted"}>
-        {prize > 0 ? `Prize: ${formatMoney(prize)} (${prize >= t.config.buyIn ? "+" : ""}${formatMoney(prize - t.config.buyIn)} profit)` : `No cash this time (${t.prizes.length} paid)`}
+        {prize > 0 ? `Prize: ${fmt(prize, t.config.currency)} (${prize >= t.config.buyIn ? "+" : ""}${fmt(prize - t.config.buyIn, t.config.currency)} profit)` : `No cash this time (${t.prizes.length} paid)`}
       </p>
       {!t.finished ? (
         <button onClick={onWatch} disabled={simulating}>
@@ -183,7 +185,7 @@ export function TournamentResult({
           <ol>
             {final.map((e) => (
               <li key={e.id} className={e.id === t.heroId ? "me" : ""}>
-                {e.name} <span className="muted">{formatMoney(e.prize ?? 0)}</span>
+                {e.name} <span className="muted">{fmt(e.prize ?? 0, t.config.currency)}</span>
               </li>
             ))}
           </ol>

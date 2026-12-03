@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { DEFAULT_SETTINGS, type Session, type Settings } from "@/game/session";
 import { formatMoney } from "@/tournament/field";
+import { PRESETS, type Currency } from "@/tournament/presets";
 import { paidPlaces, payouts, SPEEDS, type Speed } from "@/tournament/structure";
 
 function Choice<T extends string | number | boolean>({
@@ -89,7 +90,9 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((x) => ({ ...x, [k]: v }));
   const resumable = saved && saved.hand && !(saved.tournament?.finished);
   const t = s.mode === "tournament";
-  const pay = t ? payouts(s.field, s.buyIn) : [];
+  const pay = t ? payouts(s.field, s.buyIn, s.paid || undefined) : [];
+  /** A change that makes this no longer the real event: drop the event's name and paid places. */
+  const custom = (patch: Partial<Settings>) => setS((x) => ({ ...x, ...patch, eventName: "", paid: 0 }));
 
   return (
     <main className="wrap setup">
@@ -103,7 +106,7 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
         <button className="resume" onClick={onResume}>
           Resume:{" "}
           {saved.tournament
-            ? `${saved.tournament.config.field}-player tournament, ${saved.tournament.remaining} left`
+            ? `${saved.tournament.config.name ?? `${saved.tournament.config.field}-player tournament`}, ${saved.tournament.remaining.toLocaleString()} left`
             : `${saved.settings.players}-handed cash, hand ${saved.hand!.config.handNumber}`}
         </button>
       )}
@@ -139,10 +142,47 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
       ) : (
         <>
           <div className="setting">
+            <div className="setting-label">Real events</div>
+            <div className="presets-list">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  className={`preset ${s.eventName === p.name && s.field === p.field ? "on" : ""}`}
+                  onClick={() =>
+                    setS((x) => ({
+                      ...x,
+                      eventName: p.name,
+                      field: p.field,
+                      buyIn: p.buyIn,
+                      currency: p.currency,
+                      tableSize: p.tableSize,
+                      tStackBB: p.stackBB,
+                      handsPerLevel: p.handsPerLevel,
+                      paid: p.paid ?? 0,
+                      mix: p.mix,
+                      structure: "deep",
+                    }))
+                  }
+                >
+                  <b>
+                    {p.year} {p.name}
+                  </b>
+                  <span>
+                    {p.field.toLocaleString()} players · {formatMoney(p.buyIn, p.currency)} · {p.tableSize}-max · {p.stackBB} BB
+                  </span>
+                </button>
+              ))}
+            </div>
+            {s.eventName && (
+              <div className="muted tiny setting-hint">{PRESETS.find((p) => p.name === s.eventName)?.note} You can still change any setting below.</div>
+            )}
+          </div>
+
+          <div className="setting">
             <div className="setting-label">Field size</div>
             <div className="chips-row">
               {[6, 9, 18, 45, 180, 1000].map((n) => (
-                <button key={n} className={`chip-btn ${s.field === n ? "on" : ""}`} onClick={() => set("field", n)}>
+                <button key={n} className={`chip-btn ${s.field === n ? "on" : ""}`} onClick={() => custom({ field: n })}>
                   {n === 6 ? "6 (home)" : n === 9 ? "9 (SNG)" : n.toLocaleString()}
                 </button>
               ))}
@@ -150,50 +190,57 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
                 className="num-input"
                 type="number"
                 min={2}
-                max={2000}
+                max={10000}
                 value={s.field}
-                onChange={(e) => set("field", Math.max(2, Math.min(2000, Math.round(Number(e.target.value) || 2))))}
+                onChange={(e) => custom({ field: Math.max(2, Math.min(10000, Math.round(Number(e.target.value) || 2))) })}
                 aria-label="Custom field size"
               />
             </div>
             <div className="muted tiny setting-hint">
-              {s.field <= s.tableSize ? "Single table: just you and the bots." : `${Math.ceil(s.field / s.tableSize)} tables. You play yours; the others are simulated hand by hand.`}{" "}
-              {paidPlaces(s.field)} paid · 1st {formatMoney(pay[0] ?? 0)}
-              {pay.length > 1 ? ` · min-cash ${formatMoney(pay[pay.length - 1])}` : ""}
+              {s.field <= s.tableSize ? "Single table: just you and the bots." : `${Math.ceil(s.field / s.tableSize).toLocaleString()} tables. You play yours; the others are simulated hand by hand.`}{" "}
+              {(s.paid || paidPlaces(s.field)).toLocaleString()} paid · 1st {formatMoney(pay[0] ?? 0, s.currency)}
+              {pay.length > 1 ? ` · min-cash ${formatMoney(pay[pay.length - 1], s.currency)}` : ""}
+              {s.field > 3000 ? " · Big fields take a moment between hands while the other tables play." : ""}
             </div>
           </div>
           <Choice
             label="Table size"
             value={s.tableSize}
-            options={[
-              { value: 6, label: "6-max" },
-              { value: 9, label: "9-max" },
-            ]}
+            options={[6, 8, 9].map((n) => ({ value: n, label: `${n}-max` }))}
             onChange={(v) => set("tableSize", v)}
           />
           <Choice
             label="Starting stack"
             value={s.tStackBB}
-            options={[50, 100, 200].map((n) => ({ value: n, label: `${(n * 200).toLocaleString()} (${n} BB)` }))}
+            options={[...new Set([50, 100, 150, 200, 300, s.tStackBB])].sort((a, b) => a - b).map((n) => ({ value: n, label: `${(n * 200).toLocaleString()} (${n} BB)` }))}
             onChange={(v) => set("tStackBB", v)}
           />
           <Choice
             label="Structure"
-            value={s.structure}
-            options={(Object.keys(SPEEDS) as Speed[]).map((k) => ({ value: k, label: SPEEDS[k].label }))}
-            onChange={(v) => set("structure", v)}
-            hint={SPEEDS[s.structure].description}
+            value={s.handsPerLevel ? ("custom" as const) : s.structure}
+            options={[
+              ...(Object.keys(SPEEDS) as Speed[]).map((k) => ({ value: k as Speed | "custom", label: SPEEDS[k].label })),
+              ...(s.handsPerLevel ? [{ value: "custom" as const, label: `Event (${s.handsPerLevel} hands/level)` }] : []),
+            ]}
+            onChange={(v) => v !== "custom" && setS((x) => ({ ...x, structure: v, handsPerLevel: 0 }))}
+            hint={s.handsPerLevel ? `Blinds up every ${s.handsPerLevel} hands, scaled from the real event's level length.` : SPEEDS[s.structure].description}
+          />
+          <Choice
+            label="Currency"
+            value={s.currency}
+            options={(["£", "$", "€"] as Currency[]).map((c) => ({ value: c, label: c }))}
+            onChange={(v) => set("currency", v)}
           />
           <div className="setting">
             <div className="setting-label">Buy-in</div>
             <div className="chips-row">
               {[10, 100, 1000, 10000].map((n) => (
                 <button key={n} className={`chip-btn ${s.buyIn === n ? "on" : ""}`} onClick={() => set("buyIn", n)}>
-                  {formatMoney(n)}
+                  {formatMoney(n, s.currency)}
                 </button>
               ))}
               <span className="money-input">
-                £
+                {s.currency}
                 <input
                   className="num-input"
                   type="number"
@@ -205,7 +252,9 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
                 />
               </span>
             </div>
-            <div className="muted tiny setting-hint">Prize pool {formatMoney(s.field * s.buyIn)}. The buy-in only changes the prize money, not how anyone plays.</div>
+            <div className="muted tiny setting-hint">
+              Prize pool {formatMoney(s.field * s.buyIn, s.currency)}. The buy-in only changes the prize money, not how anyone plays.
+            </div>
           </div>
         </>
       )}
@@ -248,7 +297,7 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
       />
 
       <button className="start" onClick={() => onStart(s)}>
-        {t ? "Start tournament" : resumable ? "Start new cash game" : "Start cash game"}
+        {t ? (s.eventName ? `Start the ${s.eventName}` : "Start tournament") : resumable ? "Start new cash game" : "Start cash game"}
       </button>
       <p className="muted tiny">
         {t ? "Blinds start at 100/200 with a 200 big-blind ante." : "Blinds 5/10. Busted bots rebuy automatically; you can rebuy if you bust."}

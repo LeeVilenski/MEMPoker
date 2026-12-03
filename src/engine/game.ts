@@ -221,10 +221,15 @@ export function legalActions(state: HandState): LegalActions | null {
 
 export class IllegalActionError extends Error {}
 
-export function applyAction(prev: HandState, action: PlayerAction): HandState {
+/**
+ * Apply an action. Returns a new state; with `inPlace` it mutates and returns
+ * `prev` instead (used by the background-table simulation, where keeping
+ * every intermediate state would be wasted work).
+ */
+export function applyAction(prev: HandState, action: PlayerAction, opts: { inPlace?: boolean } = {}): HandState {
   const legal = legalActions(prev);
   if (!legal) throw new IllegalActionError("No action pending");
-  const state = clone(prev);
+  const state = opts.inPlace ? prev : clone(prev);
   const idx = state.toAct!;
   const p = state.players[idx];
 

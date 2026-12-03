@@ -6,7 +6,7 @@ import { PROFILES, type ProfileKey } from "./profiles";
 import { createRangeBot } from "./rangeBot";
 import { modelFromStats, trackHands } from "./tracker";
 
-const play = (s: HandState, ...a: PlayerAction[]) => a.reduce(applyAction, s);
+const play = (s: HandState, ...a: PlayerAction[]) => a.reduce((x, y) => applyAction(x, y), s);
 
 // p0 = human on the button, p1 = bot in the BB facing a river bet.
 function riverSpot(botCards: string, betTo: number): HandState {

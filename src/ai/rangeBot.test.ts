@@ -25,7 +25,7 @@ function headsUp(botCards: string, humanCards: string, board: string): HandState
   );
 }
 
-const play = (s: HandState, ...a: PlayerAction[]) => a.reduce(applyAction, s);
+const play = (s: HandState, ...a: PlayerAction[]) => a.reduce((x, y) => applyAction(x, y), s);
 
 /** Line: human opens, bot calls; flop bot checks, human bets 30, bot calls; turn check-check; river bot checks. */
 function toRiverDecision(botCards: string, riverBetTo: number): HandState {

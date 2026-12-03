@@ -5,8 +5,7 @@ import { PROFILES } from "@/ai/profiles";
 import type { Thought } from "@/ai/rangeBot";
 import { prettyCard } from "@/engine/cards";
 import { HERO_ID, heroBust, tournamentSeats } from "@/game/session";
-import { formatMoney, heroAlive, ordinal } from "@/tournament/field";
-import { SPEEDS } from "@/tournament/structure";
+import { formatMoney, heroAlive, levelHands, ordinal } from "@/tournament/field";
 import { TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
 import { useSession } from "@/game/useSession";
 import { download, exportJson, exportText } from "@/lib/export";
@@ -69,9 +68,11 @@ export default function Game() {
     rebuys: session.rebuys,
     header: t
       ? [
-          `Format: tournament, ${t.config.field} players, ${t.config.tableSize}-max tables, buy-in ${formatMoney(t.config.buyIn)}, ${t.prizes.length} paid`,
-          `Starting stack ${t.config.startingStack.toLocaleString()}; blinds 100/200 with a big-blind ante, rising every ${SPEEDS[t.config.speed].handsPerLevel} hands`,
-          heroAlive(t) ? `Status: still in, ${t.remaining} left` : `Result: finished ${ordinal(t.entrants[t.heroId].place!)}, won ${formatMoney(t.entrants[t.heroId].prize ?? 0)}`,
+          `Format: ${t.config.name ? `${t.config.name} (simulated), ` : ""}tournament, ${t.config.field} players, ${t.config.tableSize}-max tables, buy-in ${formatMoney(t.config.buyIn, t.config.currency)}, ${t.prizes.length} paid`,
+          `Starting stack ${t.config.startingStack.toLocaleString()}; blinds 100/200 with a big-blind ante, rising every ${levelHands(t)} hands`,
+          heroAlive(t)
+            ? `Status: still in, ${t.remaining} left`
+            : `Result: finished ${ordinal(t.entrants[t.heroId].place!)}, won ${formatMoney(t.entrants[t.heroId].prize ?? 0, t.config.currency)}`,
           "Hands below are only those played at my table.",
         ]
       : ["Format: cash game, blinds 5/10"],
@@ -137,6 +138,11 @@ export default function Game() {
           <div className="result">
             <p className="big">Session ended</p>
             <button onClick={() => setInSetup(true)}>New session</button>
+          </div>
+        ) : t && hand.isComplete && session.roundPending ? (
+          <div className="result">
+            {review && <p className="coach-summary">🎓 {review.summary}</p>}
+            <p className="muted waiting">The other {Math.max(0, t.tables.length - 1).toLocaleString()} tables are finishing their hands…</p>
           </div>
         ) : t && hand.isComplete && (!heroAlive(t) || t.finished) ? (
           <>

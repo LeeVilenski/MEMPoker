@@ -13,13 +13,13 @@ import type { HandState, PlayerAction } from "@/engine/types";
 import { startHand } from "@/engine/game";
 import {
   bubbleFactorFor,
-  completeRound,
   createTournament,
   heroAlive,
   heroTable,
   tableHandConfig,
   type TournamentState,
 } from "@/tournament/field";
+import type { Currency } from "@/tournament/presets";
 import type { Speed } from "@/tournament/structure";
 
 export const HERO_ID = "you";
@@ -40,6 +40,13 @@ export interface Settings {
   tStackBB: number;
   structure: Speed;
   buyIn: number;
+  currency: Currency;
+  /** Real paid places (presets); 0 = about 15% of the field. */
+  paid: number;
+  /** Hands per level (presets); 0 = from the structure. */
+  handsPerLevel: number;
+  /** Event name when started from a preset. */
+  eventName: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -55,6 +62,10 @@ export const DEFAULT_SETTINGS: Settings = {
   tStackBB: 100,
   structure: "standard",
   buyIn: 100,
+  currency: "£",
+  paid: 0,
+  handsPerLevel: 0,
+  eventName: "",
 };
 
 export interface SeatInfo {
@@ -81,6 +92,8 @@ export interface Session {
   tournament?: TournamentState;
   /** Your bubble factor at the start of each hand (tournaments). */
   handRisk?: Record<number, number>;
+  /** Tournaments: the rest of the field is still playing this round (runs in the background). */
+  roundPending?: boolean;
 }
 
 export function createSession(settings: Settings): Session {
@@ -123,9 +136,9 @@ export function applyMove(s: Session, action: PlayerAction, thought?: Thought): 
   const thoughts = thought ? { ...s.thoughts, [n]: { ...s.thoughts[n], [logIndex]: thought } } : s.thoughts;
   if (!hand.isComplete) return { ...s, hand, thoughts };
   const match = recordHand(s.match, hand);
-  // Tournaments: the rest of the field plays its hand, then eliminations and table moves.
-  const tournament = s.tournament ? completeRound(s.tournament, hand) : undefined;
-  return { ...s, hand, thoughts, match, tournament };
+  // Tournaments: the rest of the field plays its hand in the background (see useSession),
+  // followed by eliminations and table moves.
+  return { ...s, hand, thoughts, match, roundPending: !!s.tournament };
 }
 
 // ---------------------------------------------------------------------------
@@ -142,6 +155,10 @@ export function createTournamentSession(settings: Settings): Session {
     buyIn: settings.buyIn,
     mix: settings.mix,
     seed,
+    name: settings.eventName || undefined,
+    currency: settings.currency,
+    paid: settings.paid || undefined,
+    handsPerLevel: settings.handsPerLevel || undefined,
   });
   const table = heroTable(t);
   const match = createMatch({
@@ -179,7 +196,7 @@ export function tournamentSeats(t: TournamentState): SeatInfo[] {
 }
 
 function dealTournamentHand(s: Session): Session {
-  if (!s.tournament || !heroAlive(s.tournament) || s.tournament.finished) return s;
+  if (!s.tournament || s.roundPending || !heroAlive(s.tournament) || s.tournament.finished) return s;
   const t = structuredClone(s.tournament);
   const table = heroTable(t);
   const handNumber = s.match.handNumber + 1;
