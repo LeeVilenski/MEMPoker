@@ -158,7 +158,7 @@ export default function Game() {
 
 
       {mainTab === "play" && (
-        <section className="game-tab-panel" role="tabpanel">
+        <section className="game-tab-panel play-panel" role="tabpanel">
           {t && <TournamentBar t={t} heroStack={t.entrants[HERO_ID].stack} />}
           <Table
             hand={hand}
