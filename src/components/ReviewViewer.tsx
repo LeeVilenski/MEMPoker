@@ -8,6 +8,7 @@ import { applyAction, potSize, startHand } from "@/engine/game";
 import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
 import type { SeatInfo } from "@/game/session";
 import { Table } from "./Table";
+import { CoachText, expandPokerTerms } from "./CoachText";
 
 type ActionEntry = Extract<LogEntry, { kind: "action" }>;
 
@@ -55,10 +56,10 @@ function ThoughtView({ t, coach, took, bare = false }: { t: Thought; coach?: Dec
         <div className={`coach ${coach.verdict}`}>
           <span className="verdict">{VERDICT_LABELS[coach.verdict]}</span>
           {coach.verdict !== "good" && <span className="best"> · better: {coach.best}</span>}
-          <div>{coach.note}</div>
+          <CoachText>{coach.note}</CoachText>
         </div>
       )}
-      {!bare && !coach && <p className="why">🤖 {t.summary}</p>}
+      {!bare && !coach && <div className="why"><span aria-hidden="true">🤖 </span><CoachText>{t.summary}</CoachText></div>}
 
       <h4>
         Hand: {t.myCards} {t.myHand ? `· ${t.myHand}` : ""} {t.street !== "preflop" && (t.inPosition ? "· in position" : "· out of position")}
@@ -67,7 +68,7 @@ function ThoughtView({ t, coach, took, bare = false }: { t: Thought; coach?: Dec
       {t.chart && (
         <div className="metric">
           <div className="metric-label">
-            Hand strength: top {Math.max(1, Math.round((1 - t.chart.strength) * 100))}% · opening range from {t.chart.position}: {pct(t.chart.width)}
+            Hand strength: top {Math.max(1, Math.round((1 - t.chart.strength) * 100))}% · opening range from {expandPokerTerms(t.chart.position)}: {pct(t.chart.width)}
           </div>
           <Bar value={t.chart.strength} marker={1 - t.chart.width} tone={t.chart.strength >= 1 - t.chart.width ? "good" : "bad"} />
           <div className="muted tiny">Bar = hand strength; line = where the opening range starts.</div>
@@ -77,7 +78,7 @@ function ThoughtView({ t, coach, took, bare = false }: { t: Thought; coach?: Dec
       {(t.reads.some((r) => r.steps.length) ? t.reads.filter((r) => r.steps.length) : t.reads.slice(0, 1)).map((r) => (
         <div key={r.name} className="read">
           <h4>
-            {r.name === "You" ? "Your" : `${r.name}'s`} likely range ({r.position}) · about {pct(r.width)} of hands
+            {r.name === "You" ? "Your" : `${r.name}'s`} likely range ({expandPokerTerms(r.position)}) · about {pct(r.width)} of hands
           </h4>
           {r.breakdown.map((b) => (
             <div key={b.label} className="metric small">
@@ -211,7 +212,7 @@ export function ReviewViewer({
           </div>
           {review ? (
             <>
-              <p className="review-lead">{simple && review.plainSummary ? review.plainSummary : review.summary}</p>
+              <CoachText className="review-lead">{simple && review.plainSummary ? review.plainSummary : review.summary}</CoachText>
               <div className="review-scoreline">
                 <div><b>{goodCount}</b><span>Good decisions</span></div>
                 <div><b>{improveCount}</b><span>To work on</span></div>
@@ -277,10 +278,10 @@ export function ReviewViewer({
                 {coach ? (
                   <>
                     <span className={`verdict-pill ${coach.verdict}`}>{VERDICT_LABELS[coach.verdict]}</span>
-                    <p>{simple ? coach.plain ?? coach.note : coach.note}</p>
+                    <CoachText>{simple ? coach.plain ?? coach.note : coach.note}</CoachText>
                     {coach.verdict !== "good" && <div className="review-better"><b>Better choice</b><span>{coach.best}</span></div>}
                   </>
-                ) : <p>{thought.plain ?? thought.summary}</p>}
+                ) : <CoachText>{thought.plain ?? thought.summary}</CoachText>}
                 <button className="small ghost" onClick={() => setSection("maths")}>See the reasoning and maths →</button>
               </div>
             ) : <p className="muted">No stored coaching notes for this action.</p>
