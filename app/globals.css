@@ -639,3 +639,131 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
   .game-tab-panel.play-panel .controls-inner { gap: 5px; }
   .game-tab-panel.play-panel .controls-inner > .row > button { padding: 8px 6px; }
 }
+
+
+/* ---------- Responsive poker table geometry ---------- */
+.wrap:has(.game-bottom-nav) {
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+.game-tab-panel.play-panel > .table {
+  width: min(100%, 1040px);
+  align-self: center;
+  flex: 1 1 0;
+  min-height: 300px;
+  max-height: min(58vh, 500px);
+  margin: 4px auto 2px;
+}
+.table .felt-oval {
+  inset: 6% 7%;
+}
+.table .center {
+  top: 46%;
+  gap: 7px;
+}
+.table .board {
+  gap: clamp(3px, .6vw, 7px);
+}
+.pinfo {
+  display: grid;
+  gap: 2px;
+  min-width: 78px;
+  padding: 3px 6px;
+}
+.pmeta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 5px;
+  row-gap: 1px;
+  line-height: 1.05;
+}
+.pmeta .pstack,
+.pmeta .pstyle,
+.pmeta .phud {
+  display: inline;
+  white-space: nowrap;
+}
+.pmeta .pstyle { font-size: .58rem; }
+.pmeta .phud { font-size: .58rem; }
+.table.tall .pinfo {
+  min-width: 64px;
+  max-width: 104px;
+  padding: 2px 4px;
+}
+.table.tall .pname {
+  font-size: .63rem;
+  line-height: 1.05;
+}
+.table.tall .pmeta { column-gap: 4px; }
+.table.tall .pmeta .pstack { font-size: .64rem; }
+.table.tall .pmeta .pstyle,
+.table.tall .pmeta .phud { font-size: .52rem; }
+.table.tall .pcards .card.sm {
+  width: 21px;
+  height: 30px;
+  font-size: .61rem;
+}
+.table.tall .phand { font-size: .52rem; padding: 1px 5px; }
+.table .pchip {
+  z-index: 3;
+  padding: 1px 6px;
+  font-size: .64rem;
+  box-shadow: 0 2px 5px rgba(0,0,0,.4);
+}
+.game-tab-panel.play-panel > .controls {
+  margin-top: 4px;
+  padding-top: 5px;
+}
+.game-tab-panel.play-panel .controls-inner { gap: 5px; }
+.game-tab-panel.play-panel .controls-inner > .row { gap: 6px; }
+.game-tab-panel.play-panel .controls-inner > .row > button {
+  min-height: 38px;
+  padding: 7px 6px;
+}
+.game-tab-panel.play-panel .presets > button {
+  min-height: 30px;
+  padding: 5px 4px;
+}
+.game-tab-panel.play-panel .controls-inner input[type="range"] {
+  margin: 0;
+}
+.game-tab-panel.play-panel .hint {
+  font-size: .72rem;
+  line-height: 1.25;
+}
+.game-bottom-nav {
+  height: 56px;
+  min-height: 56px;
+  max-height: 56px;
+  padding-top: 3px;
+  padding-bottom: calc(3px + env(safe-area-inset-bottom));
+}
+.game-bottom-nav button { gap: 1px; padding: 2px; }
+.game-bottom-nav button span { font-size: .78rem; }
+.game-bottom-nav button small { font-size: .57rem; }
+@media (max-width: 700px) {
+  .wrap:has(.game-bottom-nav) { padding-left: 12px; padding-right: 12px; }
+  .game-tab-panel.play-panel > .table {
+    min-height: 285px;
+    max-height: 52vh;
+  }
+  .table .felt-oval { inset: 7% 4%; border-width: 4px; }
+  .table .pseat { transform: translate(-50%, -50%) scale(.82); }
+  .table .pseat.hero { transform: translate(-50%, -50%) scale(.9); }
+  .table.tall .pseat { transform: translate(-50%, -50%) scale(.76); }
+  .table.tall .pseat.hero { transform: translate(-50%, -50%) scale(.88); }
+  .game-bottom-nav { height: 54px; min-height: 54px; max-height: 54px; }
+}
+@media (max-height: 760px) {
+  .game-tab-panel.play-panel > .table {
+    min-height: 260px;
+    max-height: 50vh;
+  }
+  .game-tab-panel.play-panel .controls-inner > .row > button {
+    min-height: 34px;
+    padding: 6px 5px;
+  }
+  .game-bottom-nav { height: 52px; min-height: 52px; max-height: 52px; }
+}
