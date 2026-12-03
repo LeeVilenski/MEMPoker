@@ -155,23 +155,7 @@ export default function Game() {
         </span>
       </header>
 
-      <nav className="game-tabs" aria-label="Game sections" role="tablist">
-        <button role="tab" aria-selected={mainTab === "play"} className={mainTab === "play" ? "active" : ""} onClick={() => setMainTab("play")}>
-          <span>Play</span><small>Table &amp; actions</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "hand"} className={mainTab === "hand" ? "active" : ""} onClick={() => setMainTab("hand")}>
-          <span>Hand feed</span><small>What happened</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "coaching"} className={mainTab === "coaching" ? "active" : ""} onClick={() => setMainTab("coaching")}>
-          <span>Coaching</span><small>Review decisions</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "stats"} className={mainTab === "stats" ? "active" : ""} onClick={() => setMainTab("stats")}>
-          <span>{t ? "Tournament" : "Stats"}</span><small>{t ? "Field & learning" : "Your performance"}</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "history"} className={mainTab === "history" ? "active" : ""} onClick={() => setMainTab("history")}>
-          <span>History</span><small>Past hands &amp; export</small>
-        </button>
-      </nav>
+
 
       {mainTab === "play" && (
         <section className="game-tab-panel" role="tabpanel">
@@ -252,32 +236,35 @@ export default function Game() {
         <section className="game-tab-panel" role="tabpanel">
           <div className="tab-heading">
             <h2>Hand coaching</h2>
-            <p className="muted">Review the decisions from your most recently completed hand.</p>
+            <p className="muted">Your most recent completed hand is open below. Older reviews are kept underneath.</p>
           </div>
-          {hand.isComplete ? (
-            <>
-              {review ? (
-                <div className="coach-summary">{summaryOf(review)}</div>
-              ) : <p className="muted">The coach is preparing its review…</p>}
-              <button className="small" onClick={() => setViewing(hand.config.handNumber)}>Open full hand review →</button>
-            </>
-          ) : (
-            <p className="muted">Coaching becomes available when this hand is complete. You can keep playing from the Play tab.</p>
-          )}
-          {completed.length > 0 && (
-            <div className="recent-reviews">
-              <h3>Previous hand reviews</h3>
-              {completed.slice(0, 8).map((h) => {
+          {completed.length > 0 ? (
+            <div className="coaching-history">
+              {completed.map((h, index) => {
                 const r = session.reviews[h.config.handNumber];
                 const flagged = r?.decisions.filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake").length ?? 0;
+                const isLatest = index === 0;
                 return (
-                  <button className="history-row" key={h.config.handNumber} onClick={() => setViewing(h.config.handNumber)}>
-                    <span><b>Hand #{h.config.handNumber}</b><small>{r ? `${r.decisions.length} decisions reviewed` : "Review pending"}</small></span>
-                    <span className={flagged ? "flag" : "muted"}>{flagged ? `${flagged} to improve` : r ? "No major issues" : "Pending"} →</span>
-                  </button>
+                  <details className="coaching-hand" key={h.config.handNumber} open={isLatest}>
+                    <summary>
+                      <span className="coaching-hand-title">
+                        <b>{isLatest ? "Latest hand" : `Hand #${h.config.handNumber}`}</b>
+                        <small>#{h.config.handNumber} · {r ? `${r.decisions.length} decisions reviewed` : "Review pending"}</small>
+                      </span>
+                      <span className={flagged ? "flag" : "muted"}>{flagged ? `${flagged} to improve` : r ? "No major issues" : "Pending"}</span>
+                    </summary>
+                    <div className="coaching-hand-content">
+                      {r ? (
+                        <p className="coach-summary">{summaryOf(r)}</p>
+                      ) : <p className="muted">The coach is preparing its review for this hand…</p>}
+                      <button className="small" onClick={() => setViewing(h.config.handNumber)}>Open full hand review →</button>
+                    </div>
+                  </details>
                 );
               })}
             </div>
+          ) : (
+            <p className="muted">Your first hand review will appear here when a hand is complete.</p>
           )}
         </section>
       )}
@@ -352,6 +339,24 @@ export default function Game() {
           </div>
         )}
       </section>
+
+      <nav className="game-tabs game-bottom-nav" aria-label="Game sections" role="tablist">
+        <button role="tab" aria-selected={mainTab === "play"} className={mainTab === "play" ? "active" : ""} onClick={() => setMainTab("play")}>
+          <span>Play</span><small>Table &amp; actions</small>
+        </button>
+        <button role="tab" aria-selected={mainTab === "coaching"} className={mainTab === "coaching" ? "active" : ""} onClick={() => setMainTab("coaching")}>
+          <span>Coaching</span><small>Review decisions</small>
+        </button>
+        <button role="tab" aria-selected={mainTab === "hand"} className={mainTab === "hand" ? "active" : ""} onClick={() => setMainTab("hand")}>
+          <span>Hand feed</span><small>What happened</small>
+        </button>
+        <button role="tab" aria-selected={mainTab === "stats"} className={mainTab === "stats" ? "active" : ""} onClick={() => setMainTab("stats")}>
+          <span>{t ? "Tournament" : "Stats"}</span><small>{t ? "Field & learning" : "Your performance"}</small>
+        </button>
+        <button role="tab" aria-selected={mainTab === "history"} className={mainTab === "history" ? "active" : ""} onClick={() => setMainTab("history")}>
+          <span>History</span><small>Past hands &amp; export</small>
+        </button>
+      </nav>
     </main>
   );
 }
