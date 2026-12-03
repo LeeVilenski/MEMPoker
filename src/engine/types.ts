@@ -23,6 +23,8 @@ export interface HandConfig {
   handNumber: number;
   smallBlind: number;
   bigBlind: number;
+  /** Big-blind ante (tournament style): paid by the big blind as dead money. */
+  ante?: number;
   /** Index into `players` of the dealer button. */
   buttonIndex: number;
   /** Players in seat order (clockwise). All must have stack > 0. */
@@ -55,7 +57,7 @@ export type LogEntry =
       kind: "blind";
       street: "preflop";
       playerId: string;
-      blind: "SB" | "BB";
+      blind: "SB" | "BB" | "ANTE";
       amount: number;
       isAllIn: boolean;
     }
@@ -113,6 +115,8 @@ export interface HandState {
   /** Index into players of who must act, or null when no action is pending. */
   toAct: number | null;
   currentBet: number;
+  /** Dead money in the pot that belongs to no player's contribution (antes). */
+  deadMoney?: number;
   /** Size of the last full bet/raise increment on this street. */
   lastRaiseSize: number;
   log: LogEntry[];

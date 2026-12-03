@@ -1,0 +1,374 @@
+/**
+ * Multi-table tournament field.
+ *
+ * You play your table for real. Every time you play a hand, every other
+ * table also plays one hand with the fast sim bots, so the field shrinks,
+ * tables break, players get moved, and the bubble arrives at a realistic pace.
+ */
+import { PROFILE_KEYS, type ProfileKey } from "@/ai/profiles";
+import { createRng, type Rng } from "@/engine/cards";
+import { applyAction, startHand } from "@/engine/game";
+import type { HandConfig, HandState } from "@/engine/types";
+import { simDecide } from "./simBot";
+import { blindLevels, bubbleFactorApprox, bubbleFactorICM, paidPlaces, payouts, SPEEDS, type Level, type Speed } from "./structure";
+
+export interface TournamentConfig {
+  field: number;
+  tableSize: number;
+  startingStack: number;
+  speed: Speed;
+  buyIn: number;
+  mix: "mixed" | "solid";
+  seed: string;
+}
+
+export interface Entrant {
+  id: string;
+  name: string;
+  profile: ProfileKey;
+  stack: number;
+  tableId: number;
+  seat: number;
+  place?: number;
+  prize?: number;
+}
+
+export interface SimTable {
+  id: number;
+  seats: (string | null)[];
+  /** Seat index of the button, or -1 before the first hand. */
+  button: number;
+}
+
+export interface FeedItem {
+  hand: number;
+  kind: "bust" | "level" | "move" | "bubble" | "final" | "money" | "info";
+  text: string;
+}
+
+export interface HistoryPoint {
+  hand: number;
+  stack: number;
+  avg: number;
+  left: number;
+  level: number;
+}
+
+export interface TournamentState {
+  config: TournamentConfig;
+  levels: Level[];
+  levelIndex: number;
+  handsAtLevel: number;
+  /** Rounds played (each round = one hand at every table). */
+  round: number;
+  entrants: Record<string, Entrant>;
+  tables: SimTable[];
+  heroId: string;
+  prizes: number[];
+  remaining: number;
+  feed: FeedItem[];
+  history: HistoryPoint[];
+  finished: boolean;
+  /** Set when a (scheduled) level increase will apply from the next hand. */
+  levelUpNext?: boolean;
+}
+
+const FIRST = ["Dave", "Priya", "Marco", "Sian", "Kofi", "Hannah", "Tomasz", "Aisha", "Gareth", "Mei", "Olu", "Bex", "Rhys", "Nina", "Callum", "Yusuf", "Jess", "Arjun", "Leah", "Sam", "Ines", "Femi", "Kate", "Luis", "Zara", "Owen", "Chloe", "Raj", "Ellie", "Ben", "Ana", "Jamal", "Grace", "Mo", "Freya", "Dan", "Lena", "Tariq", "Holly", "Ivan"];
+
+export function ordinal(n: number): string {
+  const s = ["th", "st", "nd", "rd"];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+export function formatMoney(x: number): string {
+  return `£${Math.round(x).toLocaleString("en-GB")}`;
+}
+
+export function createTournament(config: TournamentConfig, heroName = "You", heroId = "you"): TournamentState {
+  const rng = createRng(`${config.seed}/setup`);
+  const n = config.field;
+  const ids: string[] = [heroId];
+  const entrants: Record<string, Entrant> = {
+    [heroId]: { id: heroId, name: heroName, profile: "tag", stack: config.startingStack, tableId: 0, seat: 0 },
+  };
+  const usedNames = new Set<string>();
+  const pool: ProfileKey[] = ["tag", "tag", "rock", "lag", "station", "maniac", "tag", "rock", "station"];
+  for (let i = 1; i < n; i++) {
+    let name = "";
+    for (let tries = 0; tries < 50; tries++) {
+      const first = FIRST[Math.floor(rng() * FIRST.length)];
+      name = n <= FIRST.length ? first : `${first} ${String.fromCharCode(65 + Math.floor(rng() * 26))}.`;
+      if (!usedNames.has(name)) break;
+    }
+    if (usedNames.has(name)) name = `${name} ${i}`;
+    usedNames.add(name);
+    const profile = config.mix === "solid" ? "tag" : pool[Math.floor(rng() * pool.length)] ?? PROFILE_KEYS[0];
+    const id = `e${i}`;
+    entrants[id] = { id, name, profile, stack: config.startingStack, tableId: 0, seat: 0 };
+    ids.push(id);
+  }
+
+  // Random seating, tables filled as evenly as possible.
+  const shuffled = ids.slice();
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const numTables = Math.ceil(n / config.tableSize);
+  const tables: SimTable[] = Array.from({ length: numTables }, (_, id) => ({ id, seats: Array(config.tableSize).fill(null), button: -1 }));
+  shuffled.forEach((id, k) => {
+    const t = tables[k % numTables];
+    const seat = Math.floor(k / numTables);
+    t.seats[seat] = id;
+    entrants[id].tableId = t.id;
+    entrants[id].seat = seat;
+  });
+
+  const levels = blindLevels(60);
+  return {
+    config,
+    levels,
+    levelIndex: 0,
+    handsAtLevel: 0,
+    round: 0,
+    entrants,
+    tables,
+    heroId,
+    prizes: payouts(n, config.buyIn),
+    remaining: n,
+    feed: [{ hand: 0, kind: "info", text: `${n} players, ${paidPlaces(n)} paid. Prize pool ${formatMoney(n * config.buyIn)}.` }],
+    history: [{ hand: 0, stack: config.startingStack, avg: config.startingStack, left: n, level: 1 }],
+    finished: false,
+  };
+}
+
+export const currentLevel = (t: TournamentState) => t.levels[Math.min(t.levelIndex, t.levels.length - 1)];
+export const heroTable = (t: TournamentState) => t.tables.find((x) => x.id === t.entrants[t.heroId].tableId)!;
+/** Your table, or null once you're out. */
+const heroTableOrNull = (t: TournamentState) => (t.entrants[t.heroId].place === undefined ? (t.tables.find((x) => x.id === t.entrants[t.heroId].tableId) ?? null) : null);
+export const heroAlive = (t: TournamentState) => t.entrants[t.heroId].place === undefined;
+export const totalChips = (t: TournamentState) => t.config.field * t.config.startingStack;
+export const averageStack = (t: TournamentState) => totalChips(t) / Math.max(1, t.remaining);
+
+function moveButton(table: SimTable, t: TournamentState) {
+  const n = table.seats.length;
+  for (let k = 1; k <= n; k++) {
+    const s = (table.button + k + n) % n;
+    const id = table.seats[s];
+    if (id && t.entrants[id].stack > 0) {
+      table.button = s;
+      return;
+    }
+  }
+}
+
+/** Build the hand config for a table (moves the button first). */
+export function tableHandConfig(t: TournamentState, table: SimTable, handNumber: number, matchSeed: string): HandConfig {
+  moveButton(table, t);
+  const lv = currentLevel(t);
+  const occupied = table.seats.map((id, seat) => ({ id, seat })).filter((x): x is { id: string; seat: number } => !!x.id && t.entrants[x.id].stack > 0);
+  return {
+    matchSeed,
+    handNumber,
+    smallBlind: lv.sb,
+    bigBlind: lv.bb,
+    ante: lv.ante,
+    buttonIndex: Math.max(0, occupied.findIndex((x) => x.seat === table.button)),
+    players: occupied.map(({ id }) => ({ id, name: t.entrants[id].name, stack: t.entrants[id].stack, isHuman: id === t.heroId })),
+  };
+}
+
+interface Bust {
+  id: string;
+  startStack: number;
+}
+
+/** Play one hand at a table with sim bots. Mutates stacks; returns busts. */
+function simulateTableHand(t: TournamentState, table: SimTable, rng: Rng): Bust[] {
+  const live = table.seats.filter((id) => id && t.entrants[id].stack > 0);
+  if (live.length < 2) return [];
+  const config = tableHandConfig(t, table, t.round, `${t.config.seed}/t${table.id}/r${t.round}`);
+  let s: HandState = startHand(config);
+  let guard = 0;
+  while (!s.isComplete && guard++ < 200) s = applyAction(s, simDecide(s, rng));
+  const busts: Bust[] = [];
+  for (const p of s.players) {
+    t.entrants[p.id].stack = p.stack;
+    if (p.stack === 0) busts.push({ id: p.id, startStack: p.startingStack });
+  }
+  return busts;
+}
+
+function seatOf(t: TournamentState, id: string): { table: SimTable; seat: number } {
+  const e = t.entrants[id];
+  const table = t.tables.find((x) => x.id === e.tableId)!;
+  return { table, seat: e.seat };
+}
+
+function eliminate(t: TournamentState, busts: Bust[]) {
+  if (!busts.length) return;
+  // Smaller starting stack finishes lower when several bust on the same hand.
+  busts.sort((a, b) => a.startStack - b.startStack);
+  const paid = t.prizes.length;
+  for (const b of busts) {
+    if (t.remaining <= 1) break;
+    const e = t.entrants[b.id];
+    const place = t.remaining;
+    e.place = place;
+    e.prize = t.prizes[place - 1] ?? 0;
+    e.stack = 0;
+    const { table, seat } = seatOf(t, b.id);
+    table.seats[seat] = null;
+    t.remaining--;
+    const isHero = b.id === t.heroId;
+    const heroSeated = !isHero && table.id === heroTableOrNull(t)?.id;
+    // Only report busts that matter to you: your table, the money, or the last 30.
+    if (isHero || heroSeated || place <= Math.max(paid, 30) || t.config.field <= 30) {
+      t.feed.push({
+        hand: t.round,
+        kind: "bust",
+        text: `${isHero ? "You" : e.name} ${isHero ? "bust" : "busts"} in ${ordinal(place)}${e.prize ? ` (${formatMoney(e.prize)})` : ""}${heroSeated && !isHero ? " at your table" : ""}`,
+      });
+    }
+    if (place === paid + 1) t.feed.push({ hand: t.round, kind: "bubble", text: `The bubble has burst! Everyone left is in the money.` });
+  }
+  if (t.remaining === 1) {
+    const winner = Object.values(t.entrants).find((e) => e.place === undefined)!;
+    winner.place = 1;
+    winner.prize = t.prizes[0];
+    t.finished = true;
+    t.feed.push({ hand: t.round, kind: "final", text: `${winner.id === t.heroId ? "You win" : `${winner.name} wins`} the tournament! (${formatMoney(winner.prize)})` });
+  }
+}
+
+function seatsFree(table: SimTable) {
+  return table.seats.map((id, i) => (id ? -1 : i)).filter((i) => i >= 0);
+}
+const count = (table: SimTable) => table.seats.filter(Boolean).length;
+
+function movePlayer(t: TournamentState, id: string, to: SimTable, rng: Rng) {
+  const { table: from, seat } = seatOf(t, id);
+  from.seats[seat] = null;
+  const free = seatsFree(to);
+  const newSeat = free[Math.floor(rng() * free.length)];
+  to.seats[newSeat] = id;
+  t.entrants[id].tableId = to.id;
+  t.entrants[id].seat = newSeat;
+  const hero = heroTableOrNull(t);
+  if (id === t.heroId) t.feed.push({ hand: t.round, kind: "move", text: "Your table broke: you've been moved to a new table." });
+  else if (hero && to.id === hero.id) t.feed.push({ hand: t.round, kind: "move", text: `${t.entrants[id].name} joins your table` });
+  else if (hero && from.id === hero.id) t.feed.push({ hand: t.round, kind: "move", text: `${t.entrants[id].name} moves to another table` });
+}
+
+/** Break tables and balance players, like a tournament director. */
+export function balance(t: TournamentState, rng: Rng) {
+  const size = t.config.tableSize;
+  const hero = heroTableOrNull(t);
+  // Break tables while the field fits on fewer.
+  while (t.tables.length > Math.ceil(t.remaining / size)) {
+    const candidates = t.tables.filter((x) => x !== hero).sort((a, b) => count(a) - count(b));
+    const breaking = candidates[0];
+    if (!breaking) break;
+    for (const id of breaking.seats.filter((x): x is string => !!x)) {
+      const target = t.tables.filter((x) => x !== breaking && seatsFree(x).length).sort((a, b) => count(a) - count(b))[0];
+      if (!target) break;
+      movePlayer(t, id, target, rng);
+    }
+    t.tables = t.tables.filter((x) => x !== breaking);
+    if (t.tables.length === 1 && t.remaining > 1) {
+      t.feed.push({ hand: t.round, kind: "final", text: hero ? "Final table! Everyone left is at your table." : "Final table set." });
+    }
+  }
+  // Balance: no table more than one player bigger than another.
+  for (let guard = 0; guard < 50; guard++) {
+    const sorted = [...t.tables].sort((a, b) => count(a) - count(b));
+    const small = sorted[0];
+    const big = sorted[sorted.length - 1];
+    if (!small || count(big) - count(small) <= 1) break;
+    const movable = big.seats.filter((x): x is string => !!x && x !== t.heroId);
+    if (!movable.length) break;
+    movePlayer(t, movable[Math.floor(rng() * movable.length)], small, rng);
+  }
+}
+
+/**
+ * Finish a round: apply your table's result (if you played), play every
+ * other table, eliminate, rebalance, and move the blinds on.
+ */
+export function completeRound(prev: TournamentState, heroHand: HandState | null): TournamentState {
+  const t: TournamentState = structuredClone(prev);
+  const rng = createRng(`${t.config.seed}/round/${t.round}`);
+  const busts: Bust[] = [];
+  const mine = heroTableOrNull(t);
+
+  if (heroHand && mine) {
+    for (const p of heroHand.players) {
+      t.entrants[p.id].stack = p.stack;
+      if (p.stack === 0) busts.push({ id: p.id, startStack: p.startingStack });
+    }
+  }
+  for (const table of t.tables) {
+    if (heroHand && table === mine) continue;
+    busts.push(...simulateTableHand(t, table, rng));
+  }
+  eliminate(t, busts);
+  if (!t.finished) balance(t, rng);
+
+  t.round++;
+  t.handsAtLevel++;
+  if (!t.finished && t.handsAtLevel >= SPEEDS[t.config.speed].handsPerLevel) {
+    t.levelIndex++;
+    t.handsAtLevel = 0;
+    const lv = currentLevel(t);
+    t.feed.push({ hand: t.round, kind: "level", text: `Level ${lv.level}: blinds ${lv.sb.toLocaleString()}/${lv.bb.toLocaleString()}, ante ${lv.ante.toLocaleString()}` });
+  }
+  t.history.push({ hand: t.round, stack: t.entrants[t.heroId].stack, avg: averageStack(t), left: t.remaining, level: currentLevel(t).level });
+  if (t.feed.length > 400) t.feed = t.feed.slice(-400);
+  return t;
+}
+
+/** After you bust: play the rest out with sim bots at every table. */
+export function simulateToEnd(prev: TournamentState, maxRounds = 5000): TournamentState {
+  let t = prev;
+  for (let i = 0; i < maxRounds && !t.finished; i++) t = completeRound(t, null);
+  return t;
+}
+
+// ---------------------------------------------------------------------------
+// Pressure and standings
+// ---------------------------------------------------------------------------
+
+/** Players still in, biggest stack first. */
+export function standings(t: TournamentState): Entrant[] {
+  return Object.values(t.entrants)
+    .filter((e) => e.place === undefined)
+    .sort((a, b) => b.stack - a.stack);
+}
+
+/** Final results, best place first. */
+export function results(t: TournamentState): Entrant[] {
+  return Object.values(t.entrants)
+    .filter((e) => e.place !== undefined)
+    .sort((a, b) => a.place! - b.place!);
+}
+
+/**
+ * Bubble factor for a player at your table: exact ICM once 12 or fewer are
+ * left, an approximation before that.
+ */
+export function bubbleFactorFor(t: TournamentState, id: string, opponentIds: string[]): number {
+  const e = t.entrants[id];
+  if (!e || e.place !== undefined || t.remaining <= 1) return 1;
+  const left = standings(t);
+  if (left.length <= 12) {
+    const stacks = left.map((x) => x.stack);
+    const i = left.findIndex((x) => x.id === id);
+    const prizes = t.prizes.slice(0, left.length);
+    const opps = opponentIds.map((o) => left.findIndex((x) => x.id === o)).filter((j) => j >= 0 && j !== i);
+    if (!opps.length) return 1;
+    const bfs = opps.map((j) => bubbleFactorICM(stacks, prizes, i, j));
+    return bfs.reduce((a, b) => a + b, 0) / bfs.length;
+  }
+  return bubbleFactorApprox(t.remaining, t.prizes.length, e.stack, averageStack(t));
+}

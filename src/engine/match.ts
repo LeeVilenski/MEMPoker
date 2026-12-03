@@ -72,8 +72,10 @@ export function recordHand(prev: MatchState, hand: HandState): MatchState {
   if (!hand.isComplete) throw new Error("Hand not complete");
   const match = structuredClone(prev);
   for (const p of hand.players) {
-    const seat = match.seats.find((s) => s.id === p.id)!;
-    seat.stack = p.stack;
+    const seat = match.seats.find((s) => s.id === p.id);
+    // Players can join mid-match (tournament table moves).
+    if (seat) seat.stack = p.stack;
+    else match.seats.push({ id: p.id, name: p.name, stack: p.stack, isHuman: p.isHuman });
   }
   match.hands.push(hand);
   match.isOver = match.seats.filter((s) => s.stack > 0).length < 2;

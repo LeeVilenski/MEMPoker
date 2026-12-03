@@ -23,6 +23,8 @@ export interface ExportInput {
   opponents?: string[];
   /** Rebuys per player id. */
   rebuys?: Record<string, number>;
+  /** Extra lines for the header (e.g. tournament format and result). */
+  header?: string[];
 }
 
 function heroStats(hands: HandState[], heroId: string) {
@@ -40,7 +42,7 @@ function heroStats(hands: HandState[], heroId: string) {
   return { vpip, pfr, net, showdowns };
 }
 
-export function exportText({ match, heroId, botReasons, reviews, seedRevealed, opponents, rebuys }: ExportInput): string {
+export function exportText({ match, heroId, botReasons, reviews, seedRevealed, opponents, rebuys, header }: ExportInput): string {
   const hands = match.hands;
   const bb = match.bigBlind;
   const st = heroStats(hands, heroId);
@@ -54,6 +56,7 @@ export function exportText({ match, heroId, botReasons, reviews, seedRevealed, o
   out.push("'Coach' notes judge each of my decisions using only what I could see at the time.");
   out.push("");
   out.push(`Exported: ${new Date().toISOString()}`);
+  for (const line of header ?? []) out.push(line);
   out.push(`Blinds: ${match.smallBlind}/${bb} · Players: ${match.seats.length}`);
   out.push(`Hands played: ${hands.length}`);
   out.push(

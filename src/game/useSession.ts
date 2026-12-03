@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PROFILES } from "@/ai/profiles";
 import { modelsFor, trackHands } from "@/ai/tracker";
+import { bubbleFactorFor, completeRound } from "@/tournament/field";
 import { commitToSeed } from "@/engine/cards";
 import { publicView } from "@/engine/game";
 import type { PlayerAction } from "@/engine/types";
@@ -15,6 +16,7 @@ import {
   nextHand as dealNext,
   rebuyHero,
   saveSession,
+  tournamentSeats,
   type Session,
   type Settings,
 } from "./session";
@@ -50,18 +52,25 @@ export function useSession() {
     if (!session || !hand || hand.isComplete || hand.toAct === null) return;
     const actor = hand.players[hand.toAct];
     if (actor.isHuman) return;
-    const seat = session.seats.find((x) => x.id === actor.id)!;
+    const seat =
+      session.seats.find((x) => x.id === actor.id) ??
+      (session.tournament ? tournamentSeats(session.tournament).find((x) => x.id === actor.id) : undefined) ??
+      { id: actor.id, name: actor.name, isHuman: false };
     const hero = hand.players.find((p) => p.id === HERO_ID);
     const watching = !hero || hero.folded || hero.allIn;
     const delay = watching ? DELAY.watching : DELAY[session.settings.speed];
     let cancelled = false;
     const started = Date.now();
+    const riskFactor = session.tournament
+      ? bubbleFactorFor(session.tournament, actor.id, hand.players.filter((p) => p.id !== actor.id && !p.folded).map((p) => p.id))
+      : 1;
     ai.decide({
       type: "decide",
       profile: PROFILES[seat.profile ?? "tag"].profile,
       seed: seat.seed ?? seat.id,
       view: publicView(hand, actor.id),
       models,
+      riskFactor,
     })
       .then((d) => {
         const wait = Math.max(0, delay - (Date.now() - started));
@@ -82,7 +91,7 @@ export function useSession() {
     const n = hand.config.handNumber;
     if (session?.reviews[n] || reviewing.current.has(n)) return;
     reviewing.current.add(n);
-    ai.review({ type: "review", hand, heroId: HERO_ID, models })
+    ai.review({ type: "review", hand, heroId: HERO_ID, models, riskFactor: session?.handRisk?.[n] ?? 1 })
       .then((r) => setSession((s) => (s ? { ...s, reviews: { ...s.reviews, [n]: r } } : s)))
       .catch((err) => console.error("Review failed", err))
       .finally(() => reviewing.current.delete(n));
@@ -107,8 +116,35 @@ export function useSession() {
     });
   }, []);
 
+  const [simulating, setSimulating] = useState(false);
+  const sessionRef = useRef(session);
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
+
+  /** After you bust: play the rest of the tournament out, in chunks so the page stays responsive. */
+  const watchRest = useCallback(() => {
+    setSimulating(true);
+    const step = () => {
+      const s = sessionRef.current;
+      if (!s?.tournament || s.tournament.finished) {
+        setSimulating(false);
+        return;
+      }
+      let t = s.tournament;
+      for (let i = 0; i < 15 && !t.finished; i++) t = completeRound(t, null);
+      const next = { ...s, tournament: t };
+      sessionRef.current = next;
+      setSession(next);
+      setTimeout(step, 16);
+    };
+    step();
+  }, []);
+
   return {
     loaded,
+    simulating,
+    watchRest,
     session,
     stats,
     models,

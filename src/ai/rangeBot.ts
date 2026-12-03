@@ -18,6 +18,8 @@ import { COMBO_INDEX, COMBO_CLASS, NUM_COMBOS, PREFLOP_STRENGTH } from "./combos
 import { equityVsRanges } from "./equity";
 import {
   openWidth,
+  PUSH_FOLD_BB,
+  pushWidth,
   pContinuePostflop,
   pContinuePreflop,
   preflopDefend,
@@ -77,7 +79,11 @@ export interface Thought {
   realization?: number;
   options: OptionEval[];
   /** Unopened preflop pots: hand percentile and the opening width used. */
-  chart?: { strength: number; width: number; position: string };
+  chart?: { strength: number; width: number; position: string; mode?: "open" | "push"; bbs?: number };
+  /** Tournament pressure: >1 means losing chips hurts more than winning them helps. */
+  riskFactor?: number;
+  /** Equity needed to call once tournament pressure is included. */
+  requiredEquity?: number;
   chosen: string;
   summary: string;
 }
@@ -109,11 +115,12 @@ export function createRangeBot(
   profile: BotProfile = SOLID_REG,
   seed = "range-bot",
   models: () => Record<string, OpponentModel> = () => ({}),
-): Bot & { decide(view: PublicHandState, extraTos?: number[]): ThinkingDecision } {
+): Bot & { decide(view: PublicHandState, extraTos?: number[], riskFactor?: number): ThinkingDecision } {
   return {
     name: profile.name,
     /** `extraTos`: additional bet/raise sizes to evaluate (used by the coach). */
-    decide(view: PublicHandState, extraTos: number[] = []): ThinkingDecision {
+    decide(view: PublicHandState, extraTos: number[] = [], riskFactor: number = 1): ThinkingDecision {
+      const BF = Math.max(1, riskFactor);
       const legal = view.legal;
       if (!legal) throw new Error("Not my turn");
       const me = view.players.find((p) => p.id === view.viewerId)!;
@@ -164,6 +171,19 @@ export function createRangeBot(
           return chartDecision(action, chosen, s, 0.15, `${limpers ? "Limped" : "Unraised"} pot in the big blind. I raise roughly the top 15% here; ${COMBO_CLASS[myCombo]} is ${pctile}.`);
         }
         const behind = view.players.filter((p) => !p.folded && p.id !== me.id && !view.log.some((e) => e.kind === "action" && e.playerId === p.id)).length;
+
+        // Short stacks: push or fold.
+        const maxOther = Math.max(0, ...view.players.filter((p) => p.id !== me.id && !p.folded).map((p) => p.stack + p.committedStreet));
+        const bbs = Math.min(me.stack + me.committedStreet, maxOther) / bb;
+        if (bbs <= PUSH_FOLD_BB && legal.canRaise) {
+          const pw = Math.min(0.95, (pushWidth(bbs, behind, headsUp) * profile.looseness) / BF ** 0.7);
+          const push = rng() < sig((s - (1 - pw)) / 0.015);
+          const action: PlayerAction = push ? { type: "raise", to: legal.maxTo } : { type: "fold" };
+          const pressure = BF > 1.1 ? ` Tournament pressure (bubble factor ${BF.toFixed(2)}) tightens that.` : "";
+          const why = `${bbs.toFixed(1)} BB from ${me.position}: push-or-fold territory. I shove about ${pct(pw)} of hands here and ${COMBO_CLASS[myCombo]} is ${pctile}.${pressure}`;
+          return chartDecision(action, push ? "All-in" : "Fold", s, pw, why, "push", bbs);
+        }
+
         const width = Math.min(0.95, openWidth(behind, headsUp) * profile.looseness);
         const pOpen = sig((s - (1 - width)) / 0.02);
         let action: PlayerAction;
@@ -183,10 +203,18 @@ export function createRangeBot(
           action = { type: "fold" };
           why = `Unopened pot from ${me.position}. I open about ${pct(width)} of hands here; ${COMBO_CLASS[myCombo]} (${pctile}) is outside that.`;
         }
-        return chartDecision(action, labelFor(action, toCall), s, width, why);
+        return chartDecision(action, labelFor(action, toCall), s, width, why, "open", bbs);
       }
 
-      function chartDecision(action: PlayerAction, chosen: string, strength: number, width: number, why: string): ThinkingDecision {
+      function chartDecision(
+        action: PlayerAction,
+        chosen: string,
+        strength: number,
+        width: number,
+        why: string,
+        mode: "open" | "push" = "open",
+        bbs?: number,
+      ): ThinkingDecision {
         const reasoning = `${why} ${chosen}.`;
         return {
           action,
@@ -199,7 +227,8 @@ export function createRangeBot(
             inPosition: ip,
             reads: summaries(),
             options: [],
-            chart: { strength, width, position: me.position },
+            chart: { strength, width, position: me.position, mode, bbs },
+            riskFactor: BF,
             chosen,
             summary: reasoning,
           },
@@ -212,19 +241,25 @@ export function createRangeBot(
       const street = view.street;
       const realization =
         street === "river" ? 1 : street === "preflop" ? (ip ? 0.95 : 0.82) : street === "flop" ? (ip ? 1 : 0.88) : ip ? 1 : 0.94;
-      const ranges = reads.map((r) => r.weights);
-      const equity = equityVsRanges(hero, board, ranges, rng, 1500);
+      // Equity against players who are actually in the pot. Players yet to act
+      // who haven't put money in voluntarily (e.g. the big blind behind a
+      // shove) usually fold; their fold equity is handled in the bet options.
+      const inPot = reads.filter((r) => r.steps.length > 0);
+      const equity = equityVsRanges(hero, board, (inPot.length ? inPot : reads).map((r) => r.weights), rng, 1500);
 
       const options: OptionEval[] = [];
       if (legal.canFold) options.push({ label: "Fold", action: { type: "fold" }, ev: 0, probability: 0 });
       if (legal.canCheck) options.push({ label: "Check", action: { type: "check" }, ev: equity * realization * pot, probability: 0 });
       if (legal.canCall) {
-        const allInCall = toCall >= me.stack;
+        // No more betting after this call (we're all-in, or every opponent is): equity is fully realised.
+        const opponentsAllIn = reads.every((r) => view.players.find((p) => p.id === r.playerId)!.allIn);
+        const allInCall = toCall >= me.stack || opponentsAllIn;
         const R = allInCall ? 1 : realization;
         options.push({
           label: `Call ${toCall}`,
           action: { type: "call" },
-          ev: equity * R * (pot + toCall) - toCall,
+          // Losses weighted by tournament pressure (BF = 1 in cash games).
+          ev: equity * R * pot - (1 - equity * R) * toCall * BF,
           probability: 0,
         });
       }
@@ -293,7 +328,8 @@ export function createRangeBot(
         const committedAllIn = to >= legal.maxTo;
         const R = committedAllIn || street === "river" ? 1 : realization;
         const potIfCalled = pot + X + (callProb > 0 ? extraIfCalled / callProb : 0);
-        let ev = allFold * pot + callProb * (eqCalled * R * potIfCalled - X);
+        const eqR = eqCalled * R;
+        const ev = allFold * pot + callProb * (eqR * (potIfCalled - X) - (1 - eqR) * X * BF);
         options.push({
           label: labelFor({ type: legal.canBet ? "bet" : "raise", to }, toCall),
           action: legal.canBet ? { type: "bet", to } : { type: "raise", to },
@@ -338,6 +374,8 @@ export function createRangeBot(
         equity,
         potOdds,
         realization,
+        riskFactor: BF,
+        requiredEquity: legal.canCall ? (toCall * BF) / (pot + toCall * BF) : undefined,
         options,
         chosen: pick.label,
         summary: "",

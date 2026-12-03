@@ -71,6 +71,46 @@ function readText(t: Thought): string {
   return `${r.name}'s range${others} looked like ${top}.`;
 }
 
+function pushReview(t: Thought, took: PlayerAction, logIndex: number, allIn: boolean): DecisionReview {
+  const { strength, width, position, bbs = 0 } = t.chart!;
+  const rank = strength >= 0.5 ? `top ${Math.max(1, Math.round((1 - strength) * 100))}%` : `bottom ${Math.max(1, Math.round(strength * 100))}%`;
+  const hand = `${t.myCards} (${t.myHand}, ${rank})`;
+  const inRange = strength >= 1 - width;
+  const pressure = (t.riskFactor ?? 1) > 1.1 ? ` Bubble pressure (factor ${(t.riskFactor ?? 1).toFixed(2)}) makes the range tighter than usual.` : "";
+  const base = `With ${bbs.toFixed(1)} BB you're in push-or-fold territory: from ${position}, shove about ${pct(width)} of hands.${pressure}`;
+  let verdict: Verdict = "good";
+  let best = inRange ? "All-in" : "Fold";
+  let note: string;
+  if (took.type === "raise" && !allIn) {
+    verdict = inRange ? "small-mistake" : "mistake";
+    best = inRange ? "All-in" : "Fold";
+    note = `${base} A smaller raise with ${hand} commits a big part of your stack and lets others re-shove on you. Just push${inRange ? "" : " or, here, fold"}.`;
+  } else if (took.type === "raise") {
+    if (inRange) note = `${base} ${hand} is a shove. Good.`;
+    else if (strength >= 1 - width * 1.3) {
+      verdict = "close";
+      note = `${base} ${hand} is just outside that. A slightly loose shove, but not a big error.`;
+    } else {
+      verdict = "small-mistake";
+      note = `${base} ${hand} is well outside that range; you'll get called by better too often.`;
+    }
+  } else if (took.type === "call") {
+    verdict = "small-mistake";
+    best = inRange ? "All-in" : "Fold";
+    note = `${base} Limping this short wastes chips and gives up fold equity: push or fold.`;
+  } else {
+    if (!inRange) note = `${base} ${hand} isn't in it. Good fold.`;
+    else if (strength >= 1 - width * 0.8) {
+      verdict = "small-mistake";
+      note = `${base} ${hand} is comfortably a shove. Folding it lets the blinds and antes eat your stack.`;
+    } else {
+      verdict = "close";
+      note = `${base} ${hand} is a borderline shove; pushing is slightly better.`;
+    }
+  }
+  return { logIndex, street: "preflop", took: allIn ? "All-in" : labelTook(took), best, evLoss: 0, verdict, note, thought: t };
+}
+
 function chartReview(t: Thought, took: PlayerAction, logIndex: number): DecisionReview {
   const { strength, width, position } = t.chart!;
   const rank = strength >= 0.5 ? `top ${Math.max(1, Math.round((1 - strength) * 100))}%` : `bottom ${Math.max(1, Math.round(strength * 100))}%`;
@@ -133,7 +173,13 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
   const eq = t.equity ?? 0;
   const lines: string[] = [readText(t)];
   lines.push(`With ${t.myCards} (${t.myHand}) you had about ${pct(eq)} equity.`);
-  if (t.potOdds !== undefined) lines.push(`You needed ${pct(t.potOdds)} to call.`);
+  if (t.potOdds !== undefined) {
+    if ((t.riskFactor ?? 1) > 1.05 && t.requiredEquity !== undefined)
+      lines.push(
+        `Pot odds alone say ${pct(t.potOdds)}, but with tournament pressure (bubble factor ${(t.riskFactor ?? 1).toFixed(2)}) you needed about ${pct(t.requiredEquity)}: losing chips here costs more prize equity than winning them gains.`,
+      );
+    else lines.push(`You needed ${pct(t.potOdds)} to call.`);
+  }
 
   const isAggro = (o: OptionEval) => o.action.type === "bet" || o.action.type === "raise";
   const why = (o: OptionEval) =>
@@ -157,7 +203,7 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
       lines.push(
         isAggro(mine)
           ? `Folding was better: they don't fold often enough, and when they continue you're only ${pct(mine.equityWhenCalled ?? 0)}.`
-          : `Folding was better: against that range you didn't have the equity the price needed.`,
+          : `Folding was better: against that range you didn't have the equity ${(t.riskFactor ?? 1) > 1.05 ? "the price and tournament pressure needed" : "the price needed"}.`,
       );
     else if (best.action.type === "call")
       lines.push(
@@ -178,7 +224,13 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
  * `models`: what's been learned about the other players (public info only),
  * so the coach reads a known maniac differently from a known rock.
  */
-export function reviewHand(hand: HandState, heroId: string, models: Record<string, OpponentModel> = {}): HandReview {
+export function reviewHand(
+  hand: HandState,
+  heroId: string,
+  models: Record<string, OpponentModel> = {},
+  /** Your tournament pressure (bubble factor) for this hand; 1 in cash games. */
+  riskFactor = 1,
+): HandReview {
   const bb = hand.config.bigBlind;
   const coach = createRangeBot(SOLID_REG, `coach-${hand.config.handNumber}`, () => models);
   let s = startHand(hand.config, { deck: hand.initialDeck });
@@ -189,10 +241,12 @@ export function reviewHand(hand: HandState, heroId: string, models: Record<strin
     const took = actionOf(e);
     if (e.playerId === heroId) {
       const extra = took.type === "bet" || took.type === "raise" ? [took.to] : [];
-      const { thought } = coach.decide(publicView(s, heroId), extra);
+      const { thought } = coach.decide(publicView(s, heroId), extra, riskFactor);
       decisions.push(
         thought.kind === "chart"
-          ? chartReview(thought, took, logIndex)
+          ? thought.chart?.mode === "push"
+            ? pushReview(thought, took, logIndex, e.isAllIn)
+            : chartReview(thought, took, logIndex)
           : evReview(thought, took, bb, logIndex, e.street),
       );
     }

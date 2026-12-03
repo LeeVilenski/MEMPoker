@@ -10,21 +10,52 @@ import { createRng, randomSeed } from "@/engine/cards";
 import { applyAction } from "@/engine/game";
 import { createMatch, dealNextHand, recordHand, type MatchState } from "@/engine/match";
 import type { HandState, PlayerAction } from "@/engine/types";
+import { startHand } from "@/engine/game";
+import {
+  bubbleFactorFor,
+  completeRound,
+  createTournament,
+  heroAlive,
+  heroTable,
+  tableHandConfig,
+  type TournamentState,
+} from "@/tournament/field";
+import type { Speed } from "@/tournament/structure";
 
 export const HERO_ID = "you";
 export const SMALL_BLIND = 5;
 export const BIG_BLIND = 10;
 
 export interface Settings {
+  mode: "cash" | "tournament";
   players: number;
   stackBB: number;
   mix: "mixed" | "solid";
   showStyles: boolean;
   speed: "normal" | "fast";
   hud: boolean;
+  /** Tournament settings */
+  field: number;
+  tableSize: number;
+  tStackBB: number;
+  structure: Speed;
+  buyIn: number;
 }
 
-export const DEFAULT_SETTINGS: Settings = { players: 6, stackBB: 100, mix: "mixed", showStyles: false, speed: "normal", hud: true };
+export const DEFAULT_SETTINGS: Settings = {
+  mode: "cash",
+  players: 6,
+  stackBB: 100,
+  mix: "mixed",
+  showStyles: false,
+  speed: "normal",
+  hud: true,
+  field: 45,
+  tableSize: 9,
+  tStackBB: 100,
+  structure: "standard",
+  buyIn: 100,
+};
 
 export interface SeatInfo {
   id: string;
@@ -46,9 +77,14 @@ export interface Session {
   rebuys: Record<string, number>;
   seedRevealed: boolean;
   commitment: string;
+  /** Tournament mode only. */
+  tournament?: TournamentState;
+  /** Your bubble factor at the start of each hand (tournaments). */
+  handRisk?: Record<number, number>;
 }
 
 export function createSession(settings: Settings): Session {
+  if (settings.mode === "tournament") return createTournamentSession(settings);
   const rng = createRng(randomSeed());
   const lineup = makeLineup(settings.players - 1, settings.mix, rng);
   const stack = settings.stackBB * BIG_BLIND;
@@ -85,16 +121,90 @@ export function applyMove(s: Session, action: PlayerAction, thought?: Thought): 
   const hand = applyAction(s.hand, action);
   const n = hand.config.handNumber;
   const thoughts = thought ? { ...s.thoughts, [n]: { ...s.thoughts[n], [logIndex]: thought } } : s.thoughts;
-  const match = hand.isComplete ? recordHand(s.match, hand) : s.match;
-  return { ...s, hand, thoughts, match };
+  if (!hand.isComplete) return { ...s, hand, thoughts };
+  const match = recordHand(s.match, hand);
+  // Tournaments: the rest of the field plays its hand, then eliminations and table moves.
+  const tournament = s.tournament ? completeRound(s.tournament, hand) : undefined;
+  return { ...s, hand, thoughts, match, tournament };
+}
+
+// ---------------------------------------------------------------------------
+// Tournaments
+// ---------------------------------------------------------------------------
+
+export function createTournamentSession(settings: Settings): Session {
+  const seed = randomSeed();
+  const t = createTournament({
+    field: settings.field,
+    tableSize: settings.tableSize,
+    startingStack: settings.tStackBB * 200,
+    speed: settings.structure,
+    buyIn: settings.buyIn,
+    mix: settings.mix,
+    seed,
+  });
+  const table = heroTable(t);
+  const match = createMatch({
+    seed,
+    smallBlind: 100,
+    bigBlind: 200,
+    players: table.seats.filter((x): x is string => !!x).map((id) => ({ id, name: t.entrants[id].name, stack: t.entrants[id].stack, isHuman: id === HERO_ID })),
+  });
+  const base: Session = {
+    version: 2,
+    settings,
+    seats: [],
+    match,
+    hand: null,
+    thoughts: {},
+    reviews: {},
+    rebuys: {},
+    seedRevealed: false,
+    commitment: "",
+    tournament: t,
+    handRisk: {},
+  };
+  return dealTournamentHand(base);
+}
+
+/** Seat info for everyone in the tournament (names, styles, bot seeds). */
+export function tournamentSeats(t: TournamentState): SeatInfo[] {
+  return Object.values(t.entrants).map((e) => ({
+    id: e.id,
+    name: e.name,
+    isHuman: e.id === t.heroId,
+    profile: e.id === t.heroId ? undefined : e.profile,
+    seed: `${t.config.seed}/${e.id}`,
+  }));
+}
+
+function dealTournamentHand(s: Session): Session {
+  if (!s.tournament || !heroAlive(s.tournament) || s.tournament.finished) return s;
+  const t = structuredClone(s.tournament);
+  const table = heroTable(t);
+  const handNumber = s.match.handNumber + 1;
+  const config = tableHandConfig(t, table, handNumber, s.match.seed);
+  if (config.players.length < 2) return { ...s, tournament: t };
+  const hand = startHand(config);
+  const others = config.players.map((p) => p.id).filter((id) => id !== HERO_ID);
+  const risk = bubbleFactorFor(t, HERO_ID, others);
+  return {
+    ...s,
+    tournament: t,
+    hand,
+    match: { ...s.match, handNumber },
+    handRisk: { ...s.handRisk, [handNumber]: risk },
+  };
 }
 
 export function heroBust(s: Session): boolean {
+  if (s.tournament) return !heroAlive(s.tournament);
   return (s.match.seats.find((x) => x.id === HERO_ID)?.stack ?? 0) <= 0;
 }
 
 /** Deal the next hand. Busted bots rebuy automatically; you rebuy via `rebuyHero`. */
 export function nextHand(s: Session): Session {
+  if (s.tournament) return dealTournamentHand(s);
   if (heroBust(s)) return s;
   const stack = s.settings.stackBB * BIG_BLIND;
   const match = structuredClone(s.match);
@@ -144,7 +254,9 @@ export function loadSession(): Session | null {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as Session;
-    return s.version === 2 ? s : null;
+    if (s.version !== 2) return null;
+    s.settings = { ...DEFAULT_SETTINGS, ...s.settings };
+    return s;
   } catch {
     return null;
   }

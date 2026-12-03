@@ -11,6 +11,7 @@ See [PLAN.md](PLAN.md) for the full project plan.
 - [x] **Phase 3: Review.** Coach verdicts on every decision you make, a step-through replay of each hand with range/equity/EV charts, and session export (text for AI analysis, or JSON)
 - [x] **Phase 4: Personalities and learning.** Five bot styles; a tracker that learns every player's tendencies from public information and feeds them back into how the bots (and the coach) read them
 - [x] **Phase 5: Full ring.** Choose 2–9 players; mobile oval table with HUD stats, last-action labels and dealer button
+- [x] **Tournament mode.** Rising blinds with big-blind antes, no rebuys, payouts and ICM. Fields from 2 to 2,000: you play your table, the rest of the field is simulated hand by hand (tables break, players move, the bubble bursts)
 
 ## Running it
 
@@ -60,6 +61,21 @@ npm test         # engine + bot tests
 4. **Mixes.** It picks between near-equal options at random (seeded), so it isn't predictable, but it doesn't make big mistakes on purpose.
 
 By default it assumes you bluff a little less than a perfectly balanced player, so well-sized bluffs can work. As you play, the tracker updates that: get caught bluffing the river and your big bets lose credibility; fold to bets a lot and you'll get bluffed more. The "How the table reads you" panel shows what it has learned.
+
+## Tournaments
+
+- **Structure:** WSOP-style levels from 100/200 with a 200 big-blind ante; Turbo (6 hands a level), Standard (10) or Deep (16).
+- **Field:** 2–2,000 players, 6- or 9-max tables. Your table is played with the full AI; every other table plays one hand with fast chart-based bots each time you do. Eliminations get finishing places; tables are broken and balanced like a tournament director would.
+- **Payouts:** about 15% of the field paid (sit-and-go splits for small fields), steep at the top, min-cash ~1.5–2× buy-in.
+- **Tournament thinking:** under ~12 BB the bots (and the coach) play push/fold with near-Nash widths. Near the bubble and at the final table, a bubble factor (exact ICM when 12 or fewer are left, approximated before) makes calls risking your stack need more equity, and the coach explains the difference from plain pot odds.
+- **Status bar:** level and blinds, players left, average stack, your stack in BB, your chip rank, Harrington M with zone advice, and a bubble alert.
+- After you bust, "Watch the rest" simulates the tournament to the end and shows the final results.
+
+| Path | What it does |
+|---|---|
+| `src/tournament/structure.ts` | Blind levels, payouts, ICM, bubble factor, M-ratio and zones |
+| `src/tournament/field.ts` | Seating, round simulation, eliminations, table breaking/balancing, levels |
+| `src/tournament/simBot.ts` | Fast bot for the simulated tables |
 
 ## Bot styles
 

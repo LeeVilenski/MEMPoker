@@ -243,3 +243,48 @@ describe("match", () => {
     expect(totalChips(s)).toBe(2000);
   });
 });
+
+describe("big-blind ante", () => {
+  const withAnte = (stacks: number[], deck?: Card[]) =>
+    startHand(
+      { matchSeed: "a", handNumber: 1, smallBlind: 5, bigBlind: 10, ante: 10, buttonIndex: 0, players: seats(...stacks) },
+      { deck },
+    );
+
+  it("adds dead money to the pot and the winner takes it", () => {
+    let s = withAnte([1000, 1000, 1000]);
+    expect(potSize(s)).toBe(25);
+    expect(s.players[2].stack).toBe(980);
+    s = play(s, { type: "fold" }, { type: "fold" }); // BTN, SB fold
+    expect(s.isComplete).toBe(true);
+    expect(s.players[2].stack).toBe(1005); // gets back blind + ante + SB
+    expect(s.players.reduce((t, p) => t + p.stack, 0)).toBe(3000);
+  });
+
+  it("goes in the main pot when there are side pots", () => {
+    const deck = riggedDeck(["Ah Ad", "Kh Kd", "Qh Qd"], "2c 7s 9d 3h 4c"); // p1 AA, p2 KK, p0 QQ
+    let s = withAnte([1000, 100, 500], deck);
+    s = play(s, { type: "raise", to: 490 }, { type: "call" }, { type: "call" });
+    const [main, side] = s.result!.pots;
+    expect(main.amount).toBe(310); // 3×100 + 10 ante
+    expect(main.winners).toEqual(["p1"]);
+    expect(side.winners).toEqual(["p2"]);
+    expect(s.players.reduce((t, p) => t + p.stack, 0)).toBe(1600);
+  });
+
+  it("a big blind too short for the ante posts what it can", () => {
+    const s = withAnte([1000, 1000, 15]);
+    expect(s.players[2].allIn).toBe(true);
+    expect(s.deadMoney).toBe(5);
+  });
+});
+
+describe("match with players joining", () => {
+  it("records a hand containing a player the match hasn't seen", () => {
+    const m = createMatch({ players: seats(1000, 1000), smallBlind: 5, bigBlind: 10, seed: "j" });
+    let h = startHand({ matchSeed: "j", handNumber: 1, smallBlind: 5, bigBlind: 10, buttonIndex: 0, players: [...seats(1000, 1000), { id: "new", name: "New", stack: 500 }] });
+    while (!h.isComplete) h = applyAction(h, legalActions(h)!.canCheck ? { type: "check" } : { type: "fold" });
+    const after = recordHand(m, h);
+    expect(after.seats.find((s) => s.id === "new")).toBeTruthy();
+  });
+});

@@ -37,6 +37,19 @@ export function openWidth(playersBehind: number, headsUp: boolean): number {
   return table[clamp(playersBehind, 0, 8)];
 }
 
+/**
+ * Approximate push/fold (open all-in) width for a stack of `bbs` big blinds,
+ * close to Nash ranges: about 50% from the small blind at 10 BB, 12% from
+ * early position at a full table, wider as stacks get shorter.
+ */
+export function pushWidth(bbs: number, playersBehind: number, headsUp: boolean): number {
+  const base = headsUp ? 0.55 : [0.45, 0.45, 0.4, 0.29, 0.22, 0.18, 0.15, 0.13, 0.11][clamp(playersBehind, 0, 8)];
+  return clamp(base * (12 / Math.max(1, bbs)) ** 0.6, 0.05, 0.95);
+}
+
+/** Stack depth (in big blinds) at or below which unopened pots are push/fold. */
+export const PUSH_FOLD_BB = 12;
+
 // ---------------------------------------------------------------------------
 // Preflop
 // ---------------------------------------------------------------------------

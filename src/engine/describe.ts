@@ -13,7 +13,7 @@ export function describeEntry(e: LogEntry, state: Pick<HandState, "players" | "c
   };
   switch (e.kind) {
     case "blind":
-      return `${who(e.playerId)} posts ${e.blind} ${e.amount}${e.isAllIn ? " (all-in)" : ""}`;
+      return `${who(e.playerId)} posts ${e.blind === "ANTE" ? "ante" : e.blind} ${e.amount}${e.isAllIn ? " (all-in)" : ""}`;
     case "action": {
       const allIn = e.isAllIn ? " — all-in" : "";
       switch (e.action) {

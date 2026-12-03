@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PROFILES } from "@/ai/profiles";
 import type { Thought } from "@/ai/rangeBot";
 import { prettyCard } from "@/engine/cards";
-import { HERO_ID, heroBust, SMALL_BLIND } from "@/game/session";
+import { HERO_ID, heroBust, tournamentSeats } from "@/game/session";
+import { formatMoney, heroAlive, ordinal } from "@/tournament/field";
+import { SPEEDS } from "@/tournament/structure";
+import { TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
 import { useSession } from "@/game/useSession";
 import { download, exportJson, exportText } from "@/lib/export";
 import { Controls } from "./Controls";
@@ -21,6 +24,9 @@ export default function Game() {
   const [inSetup, setInSetup] = useState(true);
   const [viewing, setViewing] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const tournament = g.session?.tournament;
+  // Recomputed only when the field changes (players moving tables / busting).
+  const tSeats = useMemo(() => (tournament ? tournamentSeats(tournament) : null), [tournament?.config.seed, tournament?.remaining]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!g.loaded) return <main className="wrap">Loading…</main>;
   const session = g.session;
@@ -40,6 +46,8 @@ export default function Game() {
   }
 
   const hand = session.hand;
+  const t = session.tournament;
+  const seats = tSeats ?? session.seats;
   const thoughtsFor = (n: number): Record<number, Thought> => session.thoughts[n] ?? {};
   const actor = hand.toAct !== null ? hand.players[hand.toAct] : null;
   const hero = hand.players.find((p) => p.id === HERO_ID)!;
@@ -59,7 +67,15 @@ export default function Game() {
     reviews: session.reviews,
     seedRevealed: session.seedRevealed,
     rebuys: session.rebuys,
-    opponents: session.seats
+    header: t
+      ? [
+          `Format: tournament, ${t.config.field} players, ${t.config.tableSize}-max tables, buy-in ${formatMoney(t.config.buyIn)}, ${t.prizes.length} paid`,
+          `Starting stack ${t.config.startingStack.toLocaleString()}; blinds 100/200 with a big-blind ante, rising every ${SPEEDS[t.config.speed].handsPerLevel} hands`,
+          heroAlive(t) ? `Status: still in, ${t.remaining} left` : `Result: finished ${ordinal(t.entrants[t.heroId].place!)}, won ${formatMoney(t.entrants[t.heroId].prize ?? 0)}`,
+          "Hands below are only those played at my table.",
+        ]
+      : ["Format: cash game, blinds 5/10"],
+    opponents: (t ? [] : session.seats)
       .filter((s) => !s.isHuman)
       .map((s) => (session.settings.showStyles || ended ? `${s.name} (${PROFILES[s.profile ?? "tag"].label})` : s.name)),
   });
@@ -72,7 +88,7 @@ export default function Game() {
           <ReviewViewer
             hand={h}
             heroId={HERO_ID}
-            seats={session.seats}
+            seats={seats}
             thoughts={thoughtsFor(viewing)}
             review={session.reviews[viewing]}
             onClose={() => setViewing(null)}
@@ -90,18 +106,26 @@ export default function Game() {
       <header className="top">
         <h1>MEMPoker</h1>
         <span className="muted">
-          #{hand.config.handNumber} · {session.settings.players}-max · {SMALL_BLIND}/{hand.config.bigBlind} ·{" "}
-          <span className={sessionNet > 0 ? "win" : sessionNet < 0 ? "loss" : ""}>
-            {sessionNet >= 0 ? "+" : ""}
-            {(sessionNet / hand.config.bigBlind).toFixed(1)} BB
-          </span>
+          {t ? (
+            <>Tournament · hand {hand.config.handNumber}</>
+          ) : (
+            <>
+              #{hand.config.handNumber} · {session.settings.players}-max · {hand.config.smallBlind}/{hand.config.bigBlind} ·{" "}
+              <span className={sessionNet > 0 ? "win" : sessionNet < 0 ? "loss" : ""}>
+                {sessionNet >= 0 ? "+" : ""}
+                {(sessionNet / hand.config.bigBlind).toFixed(1)} BB
+              </span>
+            </>
+          )}
         </span>
       </header>
+
+      {t && <TournamentBar t={t} heroStack={t.entrants[HERO_ID].stack} />}
 
       <Table
         hand={hand}
         heroId={HERO_ID}
-        seats={session.seats}
+        seats={seats}
         reveal={(id) => shown.has(id)}
         stats={g.stats}
         showStyles={session.settings.showStyles}
@@ -114,6 +138,14 @@ export default function Game() {
             <p className="big">Session ended</p>
             <button onClick={() => setInSetup(true)}>New session</button>
           </div>
+        ) : t && hand.isComplete && (!heroAlive(t) || t.finished) ? (
+          <>
+            {review && <p className="coach-summary">🎓 {review.summary}</p>}
+            <TournamentResult t={t} simulating={g.simulating} onWatch={g.watchRest} onNew={() => setInSetup(true)} />
+            <button className="small" onClick={() => setViewing(hand.config.handNumber)}>
+              Step through the last hand
+            </button>
+          </>
         ) : hand.isComplete ? (
           <div className="result">
             <p>
@@ -141,7 +173,7 @@ export default function Game() {
             </div>
           </div>
         ) : myTurn ? (
-          <Controls hand={hand} onAct={g.act} step={SMALL_BLIND} />
+          <Controls hand={hand} onAct={g.act} step={hand.config.smallBlind} />
         ) : (
           <p className="muted waiting">
             {hero.folded ? "You folded. Watching the rest of the hand…" : actor ? `${actor.name} is thinking…` : ""}
@@ -158,7 +190,9 @@ export default function Game() {
         />
       </section>
 
-      <StatsPanel stats={g.stats} seats={session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} />
+      {t && <TournamentPanel t={t} />}
+
+      <StatsPanel stats={g.stats} seats={t ? seats.filter((x) => hand.players.some((p) => p.id === x.id)) : session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} />
 
       {completed.length > 0 && (
         <section className="log">

@@ -11,6 +11,8 @@ import type { LogEntry, PublicHandState } from "@/engine/types";
 import { COMBO_A, COMBO_B, NUM_COMBOS } from "./combos";
 import {
   openWidth,
+  PUSH_FOLD_BB,
+  pushWidth,
   pBet,
   pCall,
   pCheck,
@@ -149,10 +151,13 @@ export function readRanges(
         const isBB = p.position === "BB";
         if (raises === 0) {
           const behind = order.filter((id) => !actedPreflop.has(id) && id !== actor && !folded.has(id)).length;
-          const width = openWidth(behind, headsUp);
+          const shove = e.action === "raise" && e.isAllIn && e.to / bb <= PUSH_FOLD_BB + 3;
+          const width = shove ? pushWidth(e.to / bb, behind, headsUp) : openWidth(behind, headsUp);
           if (e.action === "raise") {
             for (let i = 0; i < NUM_COMBOS; i++) if (w[i]) w[i] *= pOpenRaise(abs[i], width, m);
-            text = `${limpers ? "Raised over a limp" : "Opened"} to ${e.to} from ${e.position}`;
+            text = shove
+              ? `Shoved all-in for ${(e.to / bb).toFixed(1)} BB from ${e.position}`
+              : `${limpers ? "Raised over a limp" : "Opened"} to ${e.to} from ${e.position}`;
           } else if (e.action === "call") {
             for (let i = 0; i < NUM_COMBOS; i++) if (w[i]) w[i] *= pLimp(abs[i], width, m);
             text = `Limped from ${e.position}`;

@@ -54,8 +54,8 @@ export function positionLabel(numPlayers: number, offset: number): string {
 
 const clone = <T>(x: T): T => structuredClone(x);
 
-export function potSize(state: Pick<HandState, "players">): number {
-  return state.players.reduce((s, p) => s + p.committedTotal, 0);
+export function potSize(state: Pick<HandState, "players" | "deadMoney">): number {
+  return state.players.reduce((s, p) => s + p.committedTotal, 0) + (state.deadMoney ?? 0);
 }
 
 const live = (p: PlayerState) => !p.folded;
@@ -154,6 +154,14 @@ export function startHand(config: HandConfig, options: { deck?: Card[] } = {}): 
   state.log.push({ kind: "blind", street: "preflop", playerId: sb.id, blind: "SB", amount: sbPut, isAllIn: sb.allIn });
   const bbPut = commit(bb, config.bigBlind);
   state.log.push({ kind: "blind", street: "preflop", playerId: bb.id, blind: "BB", amount: bbPut, isAllIn: bb.allIn });
+  // Big-blind ante: dead money, paid after the blind (so a short big blind keeps its blind live).
+  if (config.ante && bb.stack > 0) {
+    const put = Math.min(config.ante, bb.stack);
+    bb.stack -= put;
+    if (bb.stack === 0) bb.allIn = true;
+    state.deadMoney = put;
+    state.log.push({ kind: "blind", street: "preflop", playerId: bb.id, blind: "ANTE", amount: put, isAllIn: bb.allIn });
+  }
 
   // First to act preflop: after the BB (heads-up that's the button/SB).
   state.toAct = findNextToAct(state, bbIndex(state));
@@ -334,7 +342,7 @@ function closeStreet(state: HandState): HandState {
 // ---------------------------------------------------------------------------
 
 /** Build main/side pots from total contributions. Exported for testing. */
-export function buildPots(players: Pick<PlayerState, "id" | "committedTotal" | "folded">[]): Pot[] {
+export function buildPots(players: Pick<PlayerState, "id" | "committedTotal" | "folded">[], deadMoney = 0): Pot[] {
   const levels = [...new Set(players.map((p) => p.committedTotal).filter((x) => x > 0))].sort((a, b) => a - b);
   const pots: Pot[] = [];
   let prev = 0;
@@ -351,6 +359,10 @@ export function buildPots(players: Pick<PlayerState, "id" | "committedTotal" | "
     } else {
       pots.push({ amount, eligible, winners: [], label: "" });
     }
+  }
+  if (deadMoney > 0) {
+    if (pots.length) pots[0].amount += deadMoney;
+    else pots.push({ amount: deadMoney, eligible: players.filter((p) => !p.folded).map((p) => p.id), winners: [], label: "" });
   }
   pots.forEach((pot, i) => (pot.label = i === 0 ? "Main pot" : `Side pot ${i}`));
   return pots;
@@ -373,7 +385,7 @@ function finishHand(state: HandState): HandState {
   }
 
   const contenders = state.players.filter(live);
-  const pots = buildPots(state.players);
+  const pots = buildPots(state.players, state.deadMoney ?? 0);
   const wentToShowdown = contenders.length > 1;
   const n = state.players.length;
   const leftOfButton = seatsAfter(n, state.config.buttonIndex);
