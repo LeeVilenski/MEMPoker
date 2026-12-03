@@ -1,6 +1,10 @@
 "use client";
 
+import { classOf } from "@/ai/combos";
 import { PROFILES } from "@/ai/profiles";
+import { describeHolding } from "@/ai/strength";
+import type { Card } from "@/engine/cards";
+import { cardToInt } from "@/engine/fastEval";
 import type { PlayerStats } from "@/ai/tracker";
 import { potSize } from "@/engine/game";
 import type { HandState, LogEntry } from "@/engine/types";
@@ -18,6 +22,15 @@ interface Props {
   hud?: boolean;
   /** Player to highlight as acting (defaults to whoever is to act). */
   highlightId?: string | null;
+}
+
+/** What a player holds right now: "AKs" preflop, "Pair of Kings + flush draw" after the flop. */
+export function handLabel(hole: Card[], board: Card[]): string {
+  if (hole.length !== 2) return "";
+  const h = hole.map(cardToInt);
+  if (board.length < 3) return classOf(h[0], h[1]);
+  const text = describeHolding(h, board.map(cardToInt));
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 const ACTION_WORDS: Record<string, string> = { fold: "Fold", check: "Check", call: "Call", bet: "Bet", raise: "Raise" };
@@ -86,6 +99,9 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
                   <CardView key={j} card={c} hidden={!isHero && !reveal(p.id)} size={isHero ? "md" : "sm"} />
                 ))}
               </div>
+              {(isHero || reveal(p.id)) && p.holeCards.length === 2 && (
+                <div className={`phand ${isHero ? "mine" : ""}`}>{handLabel(p.holeCards, hand.board)}</div>
+              )}
               <div className="pinfo">
                 <div className="pname">
                   {p.name}

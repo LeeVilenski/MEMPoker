@@ -267,3 +267,16 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .final-results { text-align: left; font-size: 0.85rem; }
 .final-results ol { margin: 4px 0; padding-left: 22px; }
 .hfh { background: rgba(159, 211, 255, 0.12); border: 1px solid rgba(159, 211, 255, 0.45); border-radius: 8px; padding: 4px 8px; font-size: 0.78rem; }
+.phand {
+  font-size: 0.62rem;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.7);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phand.mine { background: var(--gold); color: #1a1a1a; font-size: 0.72rem; }
