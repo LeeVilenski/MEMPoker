@@ -1,0 +1,345 @@
+/**
+ * Range-based bot (phase 2).
+ *
+ * 1. Read each opponent's range from the public log (reader.ts).
+ * 2. Work out its equity against those ranges (equity.ts).
+ * 3. Value each option: fold, check, call, and several bet/raise sizes. For
+ *    bets it predicts how often you fold, using the same model it reads you
+ *    with, and its equity when you don't.
+ * 4. Pick an option with probabilities weighted by EV (seeded, so mixed but
+ *    replayable). Unopened preflop pots use position-based opening ranges.
+ *
+ * It only ever receives the public view: it never sees your cards.
+ */
+import { createRng, prettyCard } from "@/engine/cards";
+import { cardToInt } from "@/engine/fastEval";
+import type { PlayerAction, PublicHandState, PublicPlayerState } from "@/engine/types";
+import { COMBO_INDEX, COMBO_CLASS, NUM_COMBOS, PREFLOP_STRENGTH } from "./combos";
+import { equityVsRanges } from "./equity";
+import {
+  openWidth,
+  pContinuePostflop,
+  pContinuePreflop,
+  preflopDefend,
+  STANDARD_MODEL,
+  type OpponentModel,
+} from "./likelihood";
+import { bucketBreakdown, readRanges, relativePercentile, type OpponentRead } from "./reader";
+import { Bucket, describeHolding, strengthTable } from "./strength";
+import type { Bot, BotDecision } from "./types";
+
+export interface BotProfile {
+  name: string;
+  /** Multiplies opening widths. */
+  looseness: number;
+  /** Bonus/penalty to betting options, in pot-fractions of EV. */
+  aggression: number;
+  /** Softmax temperature as a fraction of the pot: higher = more mixing. */
+  temperature: number;
+}
+
+export const SOLID_REG: BotProfile = { name: "Solid Reg", looseness: 1, aggression: 0, temperature: 0.025 };
+
+export interface OptionEval {
+  label: string;
+  action: PlayerAction;
+  ev: number;
+  probability: number;
+  foldEquity?: number;
+  equityWhenCalled?: number;
+}
+
+export interface OpponentSummary {
+  name: string;
+  position: string;
+  width: number;
+  breakdown: { label: string; share: number }[];
+  steps: { street: string; text: string; width: number }[];
+}
+
+export interface Thought {
+  kind: "chart" | "ev";
+  street: string;
+  myCards: string;
+  myHand: string;
+  inPosition: boolean;
+  reads: OpponentSummary[];
+  equity?: number;
+  potOdds?: number;
+  realization?: number;
+  options: OptionEval[];
+  /** Unopened preflop pots: hand percentile and the opening width used. */
+  chart?: { strength: number; width: number; position: string };
+  chosen: string;
+  summary: string;
+}
+
+export type ThinkingDecision = BotDecision & { thought: Thought };
+
+const sig = (x: number) => 1 / (1 + Math.exp(-x));
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+
+function labelFor(a: PlayerAction, legalCall: number): string {
+  switch (a.type) {
+    case "fold": return "Fold";
+    case "check": return "Check";
+    case "call": return `Call ${legalCall}`;
+    case "bet": return `Bet ${a.to}`;
+    case "raise": return `Raise to ${a.to}`;
+  }
+}
+
+/** Is `me` last to act postflop among live players? */
+function isInPosition(view: PublicHandState, me: PublicPlayerState): boolean {
+  const n = view.players.length;
+  const btn = view.config.buttonIndex;
+  const order = Array.from({ length: n }, (_, i) => view.players[(btn + 1 + i) % n]).filter((p) => !p.folded);
+  return order[order.length - 1]?.id === me.id;
+}
+
+export function createRangeBot(
+  profile: BotProfile = SOLID_REG,
+  seed = "range-bot",
+  models: () => Record<string, OpponentModel> = () => ({}),
+): Bot & { decide(view: PublicHandState, extraTos?: number[]): ThinkingDecision } {
+  return {
+    name: profile.name,
+    /** `extraTos`: additional bet/raise sizes to evaluate (used by the coach). */
+    decide(view: PublicHandState, extraTos: number[] = []): ThinkingDecision {
+      const legal = view.legal;
+      if (!legal) throw new Error("Not my turn");
+      const me = view.players.find((p) => p.id === view.viewerId)!;
+      const cards = me.holeCards!;
+      const hero: [number, number] = [cardToInt(cards[0]), cardToInt(cards[1])];
+      const board = view.board.map(cardToInt);
+      const bb = view.config.bigBlind;
+      const sb = view.config.smallBlind;
+      const pot = view.pot;
+      const toCall = legal.callAmount;
+      const rng = createRng(`${seed}|${view.config.handNumber}|${view.log.length}|${me.id}`);
+      const headsUp = view.players.length === 2;
+      const ip = isInPosition(view, me);
+      const opponentsModels = models();
+
+      const reads = readRanges(view, opponentsModels);
+      const myCombo = COMBO_INDEX[hero[0] * 52 + hero[1]];
+      const myCardsText = cards.map(prettyCard).join(" ");
+      const myHand = board.length ? describeHolding(hero, board) : COMBO_CLASS[myCombo];
+      const preflopRaises = view.log.filter((e) => e.kind === "action" && e.street === "preflop" && e.action === "raise").length;
+      const limpers = view.log.filter((e) => e.kind === "action" && e.street === "preflop" && e.action === "call" && preflopRaises === 0).length;
+
+      const summaries = (): OpponentSummary[] =>
+        reads.map((r) => ({
+          name: r.name,
+          position: r.position,
+          width: r.steps.at(-1)?.width ?? 1,
+          breakdown: bucketBreakdown(r.weights, board),
+          steps: r.steps,
+        }));
+
+      const roundChips = (x: number) => Math.round(x / sb) * sb;
+      const clampTo = (to: number) => Math.min(legal.maxTo, Math.max(legal.minTo, roundChips(to)));
+
+      // -------------------------------------------------------------------
+      // Unopened preflop: position-based opening ranges.
+      // -------------------------------------------------------------------
+      if (view.street === "preflop" && preflopRaises === 0) {
+        const s = PREFLOP_STRENGTH[myCombo];
+        const pctile = s >= 0.5 ? `top ${Math.max(1, Math.round((1 - s) * 100))}%` : `bottom ${Math.max(1, Math.round(s * 100))}%`;
+        if (legal.canCheck) {
+          // Big blind option facing limps.
+          const pRaise = sig((s - 0.85) / 0.02);
+          const raise = legal.canRaise && rng() < pRaise;
+          const to = clampTo(bb * 3.5 + bb * limpers);
+          const action: PlayerAction = raise ? { type: "raise", to } : { type: "check" };
+          const chosen = labelFor(action, toCall);
+          return chartDecision(action, chosen, s, 0.15, `${limpers ? "Limped" : "Unraised"} pot in the big blind. I raise roughly the top 15% here; ${COMBO_CLASS[myCombo]} is ${pctile}.`);
+        }
+        const behind = view.players.filter((p) => !p.folded && p.id !== me.id && !view.log.some((e) => e.kind === "action" && e.playerId === p.id)).length;
+        const width = Math.min(0.95, openWidth(behind, headsUp) * profile.looseness);
+        const pOpen = sig((s - (1 - width)) / 0.02);
+        let action: PlayerAction;
+        let why: string;
+        if (legal.canRaise && rng() < pOpen) {
+          const to = clampTo((me.position === "SB" && !headsUp ? 3 : 2.5) * bb + bb * limpers);
+          action = { type: "raise", to };
+          why = `Unopened pot from ${me.position}. I open about ${pct(width)} of hands here and ${COMBO_CLASS[myCombo]} is ${pctile}.`;
+        } else if (limpers > 0 && s > 1 - width * 1.4 && toCall <= bb) {
+          action = { type: "call" };
+          why = `${COMBO_CLASS[myCombo]} (${pctile}) isn't strong enough to raise over the limp, but it's cheap to see a flop.`;
+        } else {
+          action = { type: "fold" };
+          why = `Unopened pot from ${me.position}. I open about ${pct(width)} of hands here; ${COMBO_CLASS[myCombo]} (${pctile}) is outside that.`;
+        }
+        return chartDecision(action, labelFor(action, toCall), s, width, why);
+      }
+
+      function chartDecision(action: PlayerAction, chosen: string, strength: number, width: number, why: string): ThinkingDecision {
+        const reasoning = `${why} ${chosen}.`;
+        return {
+          action,
+          reasoning,
+          thought: {
+            kind: "chart",
+            street: view.street,
+            myCards: myCardsText,
+            myHand,
+            inPosition: ip,
+            reads: summaries(),
+            options: [],
+            chart: { strength, width, position: me.position },
+            chosen,
+            summary: reasoning,
+          },
+        };
+      }
+
+      // -------------------------------------------------------------------
+      // EV-based decisions.
+      // -------------------------------------------------------------------
+      const street = view.street;
+      const realization =
+        street === "river" ? 1 : street === "preflop" ? (ip ? 0.95 : 0.82) : street === "flop" ? (ip ? 1 : 0.88) : ip ? 1 : 0.94;
+      const ranges = reads.map((r) => r.weights);
+      const equity = equityVsRanges(hero, board, ranges, rng, 1500);
+
+      const options: OptionEval[] = [];
+      if (legal.canFold) options.push({ label: "Fold", action: { type: "fold" }, ev: 0, probability: 0 });
+      if (legal.canCheck) options.push({ label: "Check", action: { type: "check" }, ev: equity * realization * pot, probability: 0 });
+      if (legal.canCall) {
+        const allInCall = toCall >= me.stack;
+        const R = allInCall ? 1 : realization;
+        options.push({
+          label: `Call ${toCall}`,
+          action: { type: "call" },
+          ev: equity * R * (pot + toCall) - toCall,
+          probability: 0,
+        });
+      }
+
+      // Candidate bet/raise sizes.
+      const tos = new Set<number>();
+      if (legal.canBet) {
+        for (const f of [0.33, 0.5, 0.75, 1, 1.5]) tos.add(clampTo(pot * f));
+        if (legal.maxTo <= pot * 3) tos.add(legal.maxTo);
+      } else if (legal.canRaise) {
+        if (street === "preflop") {
+          const mult = preflopRaises === 1 ? (ip ? 3 : 3.7) : 2.3;
+          tos.add(clampTo(view.currentBet * mult));
+          if (legal.maxTo <= 30 * bb || preflopRaises >= 2) tos.add(legal.maxTo);
+        } else {
+          tos.add(clampTo(view.currentBet * 2.5 + (pot - view.currentBet) * 0.3));
+          tos.add(clampTo(view.currentBet * 3.5 + (pot - view.currentBet) * 0.3));
+          if (legal.maxTo <= pot * 3 + view.currentBet) tos.add(legal.maxTo);
+        }
+      }
+
+      if (legal.canBet || legal.canRaise) {
+        for (const to of extraTos) if (to >= legal.minTo && to <= legal.maxTo) tos.add(to);
+      }
+
+      const table = strengthTable(board);
+      const rels = reads.map((r) => relativePercentile(r.weights, table.strength));
+
+      for (const to of [...tos].sort((a, b) => a - b)) {
+        const X = to - me.committedStreet;
+        let allFold = 1;
+        let extraIfCalled = 0;
+        const contRanges: Float64Array[] = [];
+        reads.forEach((r, j) => {
+          const opp = view.players.find((p) => p.id === r.playerId)!;
+          const m = opponentsModels[r.playerId] ?? STANDARD_MODEL;
+          if (opp.allIn) {
+            contRanges.push(r.weights);
+            allFold = 0;
+            return;
+          }
+          const C = Math.min(to, opp.committedStreet + opp.stack) - opp.committedStreet;
+          const facingF = C / Math.max(1, pot + X - C);
+          const defend = preflopDefend(preflopRaises + 1, opp.position === "BB", headsUp, m);
+          const cw = new Float64Array(NUM_COMBOS);
+          let total = 0;
+          let cont = 0;
+          for (let i = 0; i < NUM_COMBOS; i++) {
+            const w = r.weights[i];
+            if (!w) continue;
+            const p =
+              street === "preflop"
+                ? pContinuePreflop(rels[j][i], defend, m)
+                : pContinuePostflop(rels[j][i], facingF, table.bucket[i] === Bucket.Draw, m);
+            total += w;
+            cont += w * p;
+            cw[i] = w * p;
+          }
+          const pFold = total > 0 ? 1 - cont / total : 1;
+          allFold *= pFold;
+          extraIfCalled += C * (1 - pFold);
+          contRanges.push(cw);
+        });
+        const callProb = 1 - allFold;
+        const eqCalled = callProb > 0 ? equityVsRanges(hero, board, contRanges, rng, 600) : equity;
+        const committedAllIn = to >= legal.maxTo;
+        const R = committedAllIn || street === "river" ? 1 : realization;
+        const potIfCalled = pot + X + (callProb > 0 ? extraIfCalled / callProb : 0);
+        let ev = allFold * pot + callProb * (eqCalled * R * potIfCalled - X);
+        ev += profile.aggression * pot * 0.05;
+        options.push({
+          label: labelFor({ type: legal.canBet ? "bet" : "raise", to }, toCall),
+          action: legal.canBet ? { type: "bet", to } : { type: "raise", to },
+          ev,
+          probability: 0,
+          foldEquity: allFold,
+          equityWhenCalled: eqCalled,
+        });
+      }
+
+      // Softmax mixing over EV.
+      const T = Math.max(bb, pot) * profile.temperature;
+      const best = Math.max(...options.map((o) => o.ev));
+      const ws = options.map((o) => Math.exp((o.ev - best) / T));
+      const sum = ws.reduce((a, b) => a + b, 0);
+      options.forEach((o, i) => (o.probability = ws[i] / sum));
+      let x = rng();
+      let pick = options[options.length - 1];
+      for (const o of options) {
+        if ((x -= o.probability) <= 0) { pick = o; break; }
+      }
+
+      const potOdds = legal.canCall ? toCall / (pot + toCall) : undefined;
+      const thought: Thought = {
+        kind: "ev",
+        street,
+        myCards: myCardsText,
+        myHand,
+        inPosition: ip,
+        reads: summaries(),
+        equity,
+        potOdds,
+        realization,
+        options,
+        chosen: pick.label,
+        summary: "",
+      };
+      thought.summary = summarise(thought, pick);
+      return { action: pick.action, reasoning: thought.summary, thought };
+    },
+  };
+}
+
+function summarise(t: Thought, pick: OptionEval): string {
+  const parts: string[] = [];
+  for (const r of t.reads) {
+    const top = r.breakdown.filter((b) => b.share >= 0.1).map((b) => `${pct(b.share)} ${b.label}`);
+    parts.push(`I put ${r.name} on about ${pct(r.width)} of hands: ${top.join(", ")}.`);
+  }
+  parts.push(`My ${t.myCards} (${t.myHand}) has ${pct(t.equity ?? 0)} equity against that.`);
+  if (t.potOdds !== undefined) parts.push(`I need ${pct(t.potOdds)} to call.`);
+  if (pick.foldEquity !== undefined) {
+    parts.push(`I expect a fold ${pct(pick.foldEquity)} of the time, and ${pct(pick.equityWhenCalled ?? 0)} equity when called.`);
+  }
+  const ranked = [...t.options].sort((a, b) => b.ev - a.ev);
+  if (ranked[0] !== pick) parts.push(`(${ranked[0].label} was slightly higher EV; I mix to stay unpredictable.)`);
+  parts.push(`${pick.label}.`);
+  return parts.join(" ");
+}
+

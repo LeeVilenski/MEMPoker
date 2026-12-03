@@ -1,0 +1,132 @@
+/**
+ * Session export: a readable text file (for pasting into Claude or another
+ * AI for analysis) and a JSON file with the full data.
+ *
+ * The match seed is only included once the match is over, because it would
+ * reveal the cards of hands not yet played.
+ */
+import type { HandReview } from "@/ai/coach";
+import { VERDICT_LABELS } from "@/ai/coach";
+import { prettyCard } from "@/engine/cards";
+import { describeEntry } from "@/engine/describe";
+import type { MatchState } from "@/engine/match";
+import type { HandState } from "@/engine/types";
+
+export interface ExportInput {
+  match: MatchState;
+  heroId: string;
+  /** Bot reasoning per hand number, keyed by log index. */
+  botReasons: Record<number, Record<number, string>>;
+  reviews: Record<number, HandReview>;
+  seedRevealed: boolean;
+}
+
+function heroStats(hands: HandState[], heroId: string) {
+  let vpip = 0;
+  let pfr = 0;
+  let net = 0;
+  let showdowns = 0;
+  for (const h of hands) {
+    const pre = h.log.filter((e) => e.kind === "action" && e.street === "preflop" && e.playerId === heroId);
+    if (pre.some((e) => e.kind === "action" && (e.action === "call" || e.action === "raise"))) vpip++;
+    if (pre.some((e) => e.kind === "action" && e.action === "raise")) pfr++;
+    net += h.result?.net[heroId] ?? 0;
+    if (h.result?.wentToShowdown && !h.players.find((p) => p.id === heroId)!.folded) showdowns++;
+  }
+  return { vpip, pfr, net, showdowns };
+}
+
+export function exportText({ match, heroId, botReasons, reviews, seedRevealed }: ExportInput): string {
+  const hands = match.hands;
+  const bb = match.bigBlind;
+  const st = heroStats(hands, heroId);
+  const n = Math.max(1, hands.length);
+  const verdictCounts: Record<string, number> = {};
+  for (const r of Object.values(reviews)) for (const d of r.decisions) verdictCounts[d.verdict] = (verdictCounts[d.verdict] ?? 0) + 1;
+
+  const out: string[] = [];
+  out.push("MEMPoker hand history export");
+  out.push("No-Limit Hold'em. Opponent hole cards are only shown where they reached showdown.");
+  out.push("'Coach' notes judge each of my decisions using only what I could see at the time.");
+  out.push("");
+  out.push(`Exported: ${new Date().toISOString()}`);
+  out.push(`Blinds: ${match.smallBlind}/${bb} · Starting stacks: ${hands[0]?.players.map((p) => `${p.name} ${p.startingStack}`).join(", ") ?? "-"}`);
+  out.push(`Hands played: ${hands.length}`);
+  out.push(
+    `My stats: net ${st.net >= 0 ? "+" : ""}${st.net} chips (${(st.net / bb).toFixed(1)} BB) · VPIP ${Math.round((st.vpip / n) * 100)}% · PFR ${Math.round((st.pfr / n) * 100)}% · went to showdown ${st.showdowns}`,
+  );
+  out.push(`Coach verdicts on my decisions: ${Object.entries(verdictCounts).map(([k, v]) => `${VERDICT_LABELS[k as keyof typeof VERDICT_LABELS]} ${v}`).join(", ") || "-"}`);
+  if (seedRevealed || match.isOver) out.push(`Deck seed (for verification): ${match.seed}`);
+
+  for (const h of hands) {
+    const me = h.players.find((p) => p.id === heroId)!;
+    const btn = h.players[h.config.buttonIndex];
+    const net = h.result?.net[heroId] ?? 0;
+    const review = reviews[h.config.handNumber];
+    const reasons = botReasons[h.config.handNumber] ?? {};
+    const coachAt = new Map(review?.decisions.map((d) => [d.logIndex, d]) ?? []);
+
+    out.push("");
+    out.push(`=== Hand #${h.config.handNumber} · Button: ${btn.name} · Result for me: ${net >= 0 ? "+" : ""}${net} ===`);
+    out.push(`Seats: ${h.players.map((p) => `${p.name} (${p.position}) ${p.startingStack}`).join(" · ")}`);
+    out.push(`My cards: ${me.holeCards.map(prettyCard).join(" ")} (I am ${me.position})`);
+    h.log.forEach((e, i) => {
+      out.push(`${e.kind === "street" ? "" : "  "}${describeEntry(e, h)}`);
+      const c = coachAt.get(i);
+      if (c) out.push(`      Coach [${VERDICT_LABELS[c.verdict]}${c.verdict === "good" ? "" : `, best: ${c.best}`}]: ${c.note}`);
+      if (reasons[i]) out.push(`      Bot's reasoning: ${reasons[i]}`);
+    });
+    if (review) out.push(`Coach summary: ${review.summary}`);
+  }
+  out.push("");
+  return out.join("\n");
+}
+
+export function exportJson({ match, heroId, botReasons, reviews, seedRevealed }: ExportInput): string {
+  const hands = match.hands.map((h) => {
+    const { deck: _d, initialDeck: _i, config, ...rest } = h;
+    return {
+      ...rest,
+      config: { ...config, matchSeed: undefined },
+      botReasoning: botReasons[h.config.handNumber] ?? {},
+      coach: reviews[h.config.handNumber]
+        ? {
+            summary: reviews[h.config.handNumber].summary,
+            decisions: reviews[h.config.handNumber].decisions.map(({ thought, ...d }) => ({
+              ...d,
+              equity: thought.equity,
+              potOdds: thought.potOdds,
+              options: thought.options.map((o) => ({ label: o.label, ev: Math.round(o.ev * 10) / 10, foldEquity: o.foldEquity })),
+              opponentRange: thought.reads.map((r) => ({ name: r.name, width: r.width, breakdown: r.breakdown })),
+            })),
+          }
+        : null,
+    };
+  });
+  return JSON.stringify(
+    {
+      app: "MEMPoker",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      heroId,
+      blinds: { small: match.smallBlind, big: match.bigBlind },
+      seed: seedRevealed || match.isOver ? match.seed : null,
+      stats: heroStats(match.hands, heroId),
+      hands,
+    },
+    null,
+    2,
+  );
+}
+
+export function download(filename: string, content: string, type: string) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

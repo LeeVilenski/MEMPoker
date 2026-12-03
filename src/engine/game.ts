@@ -128,8 +128,9 @@ export function startHand(config: HandConfig, options: { deck?: Card[] } = {}): 
       canRaise: true,
     })),
     board: [],
-    // `options.deck` exists for tests only; real hands always use the seeded deck.
+    // `options.deck` exists for tests/replays only; real hands always use the seeded deck.
     deck: options.deck ? [...options.deck] : deckForHand(config.matchSeed, config.handNumber),
+    initialDeck: [],
     street: "preflop",
     toAct: null,
     currentBet: config.bigBlind,
@@ -137,6 +138,8 @@ export function startHand(config: HandConfig, options: { deck?: Card[] } = {}): 
     log: [],
     isComplete: false,
   };
+
+  state.initialDeck = [...state.deck];
 
   // Deal two cards each, one at a time, starting left of the button.
   const order = seatsAfter(n, config.buttonIndex);
@@ -435,7 +438,7 @@ export function publicView(state: HandState, viewerId: string): PublicHandState 
   const shown = new Set(
     state.log.filter((e): e is Extract<LogEntry, { kind: "showdown" }> => e.kind === "showdown").map((e) => e.playerId),
   );
-  const { deck: _deck, players, ...rest } = clone(state);
+  const { deck: _deck, initialDeck: _initial, players, ...rest } = clone(state);
   const legal = state.toAct !== null && state.players[state.toAct].id === viewerId ? legalActions(state) : null;
   // The match seed would let a bot rebuild the deck, so it never leaves the engine.
   rest.config.matchSeed = "";

@@ -205,6 +205,7 @@ describe("public view hides private information", () => {
     expect(v.players[0].holeCards).toBeNull();
     expect(v.players[1].holeCards).toHaveLength(2);
     expect("deck" in v).toBe(false);
+    expect("initialDeck" in v).toBe(false);
     expect(v.config.matchSeed).toBe("");
     const json = JSON.stringify(v);
     for (const c of s.players[0].holeCards) expect(json).not.toContain(`"${c}"`);

@@ -134,3 +134,18 @@ summary { cursor: pointer; font-size: 0.9rem; }
 
 .fair { margin-top: 18px; word-break: break-all; }
 .fair code { font-size: 0.75rem; }
+
+.coach { font-size: 0.8rem; margin: 3px 0 6px; padding: 6px 8px; border-radius: 6px; background: rgba(255,255,255,0.05); border-left: 3px solid #6ee7a0; }
+.coach.close { border-left-color: var(--gold); }
+.coach.small-mistake { border-left-color: #f6a35b; }
+.coach.mistake { border-left-color: #ff6b6b; }
+.coach .verdict { font-weight: 700; }
+.coach.good .verdict { color: #6ee7a0; }
+.coach.close .verdict { color: var(--gold); }
+.coach.small-mistake .verdict { color: #f6a35b; }
+.coach.mistake .verdict { color: #ff6b6b; }
+.coach .best { color: var(--muted); }
+.coach-summary { background: rgba(232,193,90,0.1); border: 1px solid rgba(232,193,90,0.35); border-radius: 8px; padding: 8px 10px; font-size: 0.88rem; text-align: left; margin: 6px 0; }
+.export { margin-top: 18px; }
+.export h2 { font-size: 1rem; margin: 0 0 4px; }
+.export p { margin: 0 0 8px; }

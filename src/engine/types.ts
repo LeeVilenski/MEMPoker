@@ -107,6 +107,8 @@ export interface HandState {
   board: Card[];
   /** Remaining undealt cards. Never exposed in public views. */
   deck: Card[];
+  /** The full shuffled deck this hand started with (for replay/review). Never exposed in public views. */
+  initialDeck: Card[];
   street: Street;
   /** Index into players of who must act, or null when no action is pending. */
   toAct: number | null;
@@ -138,7 +140,7 @@ export interface LegalActions {
  */
 export type PublicPlayerState = Omit<PlayerState, "holeCards"> & { holeCards: Card[] | null };
 
-export interface PublicHandState extends Omit<HandState, "deck" | "players"> {
+export interface PublicHandState extends Omit<HandState, "deck" | "initialDeck" | "players"> {
   players: PublicPlayerState[];
   viewerId: string;
   pot: number;

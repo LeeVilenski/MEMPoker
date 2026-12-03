@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { placeholderBot } from "@/ai/placeholder";
+import { reviewHand, VERDICT_LABELS, type HandReview } from "@/ai/coach";
+import { createRangeBot, SOLID_REG } from "@/ai/rangeBot";
+import { download, exportJson, exportText } from "@/lib/export";
 import { commitToSeed, prettyCard, randomSeed, type Card } from "@/engine/cards";
 import { describeEntry } from "@/engine/describe";
 import { applyAction, legalActions, potSize } from "@/engine/game";
@@ -25,6 +27,32 @@ function CardView({ card, hidden }: { card?: Card; hidden?: boolean }) {
   return <span className={`card ${red ? "red" : ""}`}>{prettyCard(card)}</span>;
 }
 
+const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+
+function HandLog({ h, reasons, review }: { h: HandState; reasons: Record<number, string>; review?: HandReview }) {
+  const coachAt = new Map(review?.decisions.map((d) => [d.logIndex, d]) ?? []);
+  return (
+    <ol>
+      {h.log.map((e, i) => {
+        const c = coachAt.get(i);
+        return (
+          <li key={i} className={e.kind === "street" ? "street" : ""}>
+            {describeEntry(e, h)}
+            {c && (
+              <div className={`coach ${c.verdict}`}>
+                <span className="verdict">{VERDICT_LABELS[c.verdict]}</span>
+                {c.verdict !== "good" && <span className="best"> · better: {c.best}</span>}
+                <div>{c.note}</div>
+              </div>
+            )}
+            {reasons[i] && <div className="why">🤖 {reasons[i]}</div>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function newMatch(): MatchState {
   return createMatch({
     seed: randomSeed(),
@@ -32,7 +60,7 @@ function newMatch(): MatchState {
     bigBlind: BB,
     players: [
       { id: HUMAN, name: "You", stack: STARTING_STACK, isHuman: true },
-      { id: BOT, name: placeholderBot.name, stack: STARTING_STACK },
+      { id: BOT, name: SOLID_REG.name, stack: STARTING_STACK },
     ],
   });
 }
@@ -45,6 +73,9 @@ export default function PokerTable() {
   const [betTo, setBetTo] = useState(0);
   const [error, setError] = useState("");
   const [revealSeed, setRevealSeed] = useState(false);
+  const [bot, setBot] = useState(() => createRangeBot(SOLID_REG, "init"));
+  const [reviews, setReviews] = useState<Record<number, HandReview>>({});
+  const [copied, setCopied] = useState(false);
 
   // Start a match on the client (random seed must not run during SSR).
   const start = () => {
@@ -53,6 +84,9 @@ export default function PokerTable() {
     setMatch(dealt.match);
     setHand(dealt.hand);
     setReasons({});
+    setReviews({});
+    // The bot's own mixing seed is separate from the deck seed and never sees it.
+    setBot(createRangeBot(SOLID_REG, randomSeed()));
     setRevealSeed(false);
     setCommitment("");
     commitToSeed(m.seed).then(setCommitment);
@@ -73,13 +107,22 @@ export default function PokerTable() {
   useEffect(() => {
     if (!hand || hand.isComplete || !actor || actor.id !== BOT) return;
     const t = setTimeout(() => {
-      const decision = placeholderBot.decide(publicView(hand, BOT));
+      const decision = bot.decide(publicView(hand, BOT));
       const logIndex = hand.log.length;
       setReasons((r) => ({ ...r, [hand.config.handNumber]: { ...r[hand.config.handNumber], [logIndex]: decision.reasoning } }));
       setHand(applyAction(hand, decision.action));
     }, BOT_DELAY_MS);
     return () => clearTimeout(t);
-  }, [hand, actor]);
+  }, [hand, actor, bot]);
+
+  // Coach review once a hand is over (deferred so the result renders first).
+  useEffect(() => {
+    if (!hand?.isComplete || reviews[hand.config.handNumber]) return;
+    const t = setTimeout(() => {
+      setReviews((r) => ({ ...r, [hand.config.handNumber]: reviewHand(hand, HUMAN) }));
+    }, 30);
+    return () => clearTimeout(t);
+  }, [hand, reviews]);
 
   // Record finished hands into the match exactly once.
   useEffect(() => {
@@ -123,11 +166,13 @@ export default function PokerTable() {
   if (!hand || !match) return <main className="wrap">Shuffling…</main>;
 
   const you = hand.players.find((p) => p.id === HUMAN)!;
-  const bot = hand.players.find((p) => p.id === BOT)!;
+  const botSeat = hand.players.find((p) => p.id === BOT)!;
   const botShown = hand.log.some((e) => e.kind === "showdown" && e.playerId === BOT);
   const handReasons = reasons[hand.config.handNumber] ?? {};
   const completed = [...match.hands].reverse();
   const winner = match.isOver ? match.seats.find((s) => s.stack > 0) : null;
+
+  const exportInput = () => ({ match, heroId: HUMAN, botReasons: reasons, reviews, seedRevealed: revealSeed });
 
   const Seat = ({ p, showCards }: { p: typeof you; showCards: boolean }) => (
     <div className={`seat ${actor?.id === p.id ? "acting" : ""} ${p.folded ? "folded" : ""}`}>
@@ -158,7 +203,7 @@ export default function PokerTable() {
       </header>
 
       <section className="felt">
-        <Seat p={bot} showCards={botShown} />
+        <Seat p={botSeat} showCards={botShown} />
         <div className="middle">
           <div className="board">
             {[0, 1, 2, 3, 4].map((i) =>
@@ -185,6 +230,11 @@ export default function PokerTable() {
                   ? `You lost ${-hand.result!.net[HUMAN]}`
                   : "Split pot"}
             </p>
+            {reviews[hand.config.handNumber] ? (
+              <p className="coach-summary">🎓 {reviews[hand.config.handNumber].summary}</p>
+            ) : (
+              <p className="muted">Coach is reviewing…</p>
+            )}
             {winner ? (
               <>
                 <p className="big">{winner.id === HUMAN ? "You win the match!" : `${winner.name} wins the match.`}</p>
@@ -244,15 +294,7 @@ export default function PokerTable() {
 
       <section className="log">
         <h2>This hand</h2>
-        <ol>
-          {hand.log.map((e, i) => (
-            <li key={i} className={e.kind === "street" ? "street" : ""}>
-              {describeEntry(e, hand)}
-              {/* Bot reasoning is only revealed once the hand is over. */}
-              {hand.isComplete && handReasons[i] && <div className="why">🤖 {handReasons[i]}</div>}
-            </li>
-          ))}
-        </ol>
+        <HandLog h={hand} reasons={hand.isComplete ? handReasons : {}} review={hand.isComplete ? reviews[hand.config.handNumber] : undefined} />
       </section>
 
       {completed.length > 0 && (
@@ -268,17 +310,26 @@ export default function PokerTable() {
                   #{h.config.handNumber} · {me.position} · {me.holeCards.map(prettyCard).join(" ")} ·{" "}
                   <span className={net > 0 ? "win" : net < 0 ? "loss" : ""}>{net > 0 ? `+${net}` : net}</span>
                 </summary>
-                <ol>
-                  {h.log.map((e, i) => (
-                    <li key={i} className={e.kind === "street" ? "street" : ""}>
-                      {describeEntry(e, h)}
-                      {r[i] && <div className="why">🤖 {r[i]}</div>}
-                    </li>
-                  ))}
-                </ol>
+                {reviews[h.config.handNumber] && <p className="coach-summary">🎓 {reviews[h.config.handNumber].summary}</p>}
+                <HandLog h={h} reasons={r} review={reviews[h.config.handNumber]} />
               </details>
             );
           })}
+        </section>
+      )}
+
+      {match.hands.length > 0 && (
+        <section className="export">
+          <h2>Export hands</h2>
+          <p className="muted">All {match.hands.length} hands with the bot&apos;s reasoning and the coach&apos;s notes. Paste or attach the text version in a chat with Claude for deeper analysis.</p>
+          <div className="row">
+            <button className="small" onClick={() => {
+              const text = exportText(exportInput());
+              navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+            }}>{copied ? "Copied ✓" : "Copy text"}</button>
+            <button className="small" onClick={() => download(`mempoker-${stamp()}.txt`, exportText(exportInput()), "text/plain")}>Download .txt</button>
+            <button className="small" onClick={() => download(`mempoker-${stamp()}.json`, exportJson(exportInput()), "application/json")}>Download .json</button>
+          </div>
         </section>
       )}
 
