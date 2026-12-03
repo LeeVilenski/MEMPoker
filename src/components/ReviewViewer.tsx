@@ -161,7 +161,8 @@ export function ReviewViewer({
   const allSteps = useMemo(() => buildSteps(hand), [hand]);
   const [mineOnly, setMineOnly] = useState(true);
   const [revealAll, setRevealAll] = useState(false);
-  const steps = mineOnly ? allSteps.filter((s) => !s.entry || s.entry.playerId === heroId) : allSteps;
+  const heroSteps = allSteps.filter((s) => !s.entry || s.entry.playerId === heroId);
+  const steps = mineOnly ? heroSteps : allSteps;
   const [idx, setIdx] = useState(0);
   const step = steps[Math.min(idx, steps.length - 1)];
   const coach = review?.decisions.find((d) => d.logIndex === step.logIndex);
@@ -224,7 +225,7 @@ export function ReviewViewer({
                   <b>{biggest.street} · {biggest.took}</b>
                   <p> {biggest.best} would have been better. Open My decisions to see why.</p>
                   <button className="small" onClick={() => {
-                    const target = steps.findIndex((x) => x.logIndex === biggest.logIndex);
+                    const target = heroSteps.findIndex((x) => x.logIndex === biggest.logIndex);
                     setMineOnly(true); setIdx(Math.max(0, target)); setSection("decisions");
                   }}>Review this decision →</button>
                 </div>
@@ -232,7 +233,7 @@ export function ReviewViewer({
               <h3 className="review-subheading">Your decisions in this hand</h3>
               <div className="decision-list">
                 {review.decisions.map((d, i) => {
-                  const target = steps.findIndex((x) => x.logIndex === d.logIndex);
+                  const target = heroSteps.findIndex((x) => x.logIndex === d.logIndex);
                   return (
                     <button key={d.logIndex} className="decision-link" onClick={() => { setMineOnly(true); setIdx(Math.max(0, target)); setSection("decisions"); }}>
                       <span className={`decision-dot ${d.verdict}`}>{i + 1}</span>
