@@ -280,3 +280,5 @@ summary { cursor: pointer; font-size: 0.9rem; }
   text-overflow: ellipsis;
 }
 .phand.mine { background: var(--gold); color: #1a1a1a; font-size: 0.72rem; }
+.money-input { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.money-input .num-input { width: 100px; }

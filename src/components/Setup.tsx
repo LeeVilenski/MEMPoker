@@ -184,12 +184,29 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
             onChange={(v) => set("structure", v)}
             hint={SPEEDS[s.structure].description}
           />
-          <Choice
-            label="Buy-in"
-            value={s.buyIn}
-            options={[10, 100, 1000, 10000].map((n) => ({ value: n, label: formatMoney(n) }))}
-            onChange={(v) => set("buyIn", v)}
-          />
+          <div className="setting">
+            <div className="setting-label">Buy-in</div>
+            <div className="chips-row">
+              {[10, 100, 1000, 10000].map((n) => (
+                <button key={n} className={`chip-btn ${s.buyIn === n ? "on" : ""}`} onClick={() => set("buyIn", n)}>
+                  {formatMoney(n)}
+                </button>
+              ))}
+              <span className="money-input">
+                £
+                <input
+                  className="num-input"
+                  type="number"
+                  min={1}
+                  max={1000000}
+                  value={s.buyIn}
+                  onChange={(e) => set("buyIn", Math.max(1, Math.min(1000000, Math.round(Number(e.target.value) || 1))))}
+                  aria-label="Custom buy-in"
+                />
+              </span>
+            </div>
+            <div className="muted tiny setting-hint">Prize pool {formatMoney(s.field * s.buyIn)}. The buy-in only changes the prize money, not how anyone plays.</div>
+          </div>
         </>
       )}
 
