@@ -767,3 +767,55 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
   }
   .game-bottom-nav { height: 52px; min-height: 52px; max-height: 52px; }
 }
+
+/* ---------- Rich, beginner-friendly coaching copy ---------- */
+.coach-rich-text {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.coach-rich-text p {
+  margin: 0;
+  line-height: 1.55;
+}
+.coach-term {
+  font-weight: 750;
+  white-space: normal;
+}
+.coach-term.position {
+  color: #8ecbff;
+  background: rgba(75, 155, 220, .13);
+  border-radius: 4px;
+  padding: 0 3px;
+}
+.coach-term.action {
+  color: #9be5b4;
+  background: rgba(75, 190, 125, .12);
+  border-radius: 4px;
+  padding: 0 3px;
+}
+.coach-term.action-fold,
+.coach-term.action-folded {
+  color: #ffaaa3;
+  background: rgba(230, 105, 95, .14);
+}
+.coach-term.action-raise,
+.coach-term.action-raised,
+.coach-term.action-bet,
+.coach-term.action-shove,
+.coach-term.action-shoved,
+.coach-term.action-all-in {
+  color: #f4d27d;
+  background: rgba(232, 193, 90, .14);
+}
+.coach-term.concept {
+  color: #d2b5ff;
+  font-weight: 650;
+}
+.coach .coach-rich-text { margin-top: 5px; }
+.coach .coach-rich-text p { font-size: .82rem; }
+.why .coach-rich-text { display: inline; }
+.why .coach-rich-text p { display: inline; }
+.review-lead.coach-rich-text { font-size: 1rem; }
+.review-lead.coach-rich-text p { line-height: 1.55; }
+.decision-coaching .coach-rich-text { font-size: .88rem; }
