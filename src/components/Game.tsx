@@ -301,6 +301,25 @@ export default function Game() {
               })}
             </section>
           ) : <p className="muted">Your completed hands will appear here.</p>}
+          <section className="fair muted">
+            <p>
+              Deck commitment (SHA-256): <code>{session.commitment || "…"}</code>
+            </p>
+            {ended ? (
+              <p>
+                Seed: <code>{session.match.seed}</code>. Hash it to check it matches the commitment.
+              </p>
+            ) : (
+              <div className="row">
+                <button className="small ghost" onClick={() => setInSetup(true)}>
+                  Table settings
+                </button>
+                <button className="small ghost" onClick={g.revealSeed}>
+                  End session &amp; reveal seed
+                </button>
+              </div>
+            )}
+              </section>
           {session.match.hands.length > 0 && (
             <section className="panel">
               <h2>Export hands</h2>
@@ -320,25 +339,7 @@ export default function Game() {
         </section>
       )}
 
-      <section className="fair muted">
-        <p>
-          Deck commitment (SHA-256): <code>{session.commitment || "…"}</code>
-        </p>
-        {ended ? (
-          <p>
-            Seed: <code>{session.match.seed}</code>. Hash it to check it matches the commitment.
-          </p>
-        ) : (
-          <div className="row">
-            <button className="small ghost" onClick={() => setInSetup(true)}>
-              Table settings
-            </button>
-            <button className="small ghost" onClick={g.revealSeed}>
-              End session &amp; reveal seed
-            </button>
-          </div>
-        )}
-      </section>
+
 
       <nav className="game-tabs game-bottom-nav" aria-label="Game sections" role="tablist">
         <button role="tab" aria-selected={mainTab === "play"} className={mainTab === "play" ? "active" : ""} onClick={() => setMainTab("play")}>
