@@ -19,12 +19,12 @@ const expansions: Array<[RegExp, string]> = [
 
 const tokenPattern = /\b(button|small blind|big blind|under the gun(?: plus one)?|cutoff|hijack|middle position|early position|late position|in position|out of position)\b|\b(fold(?:ed)?|call(?:ed)?|raise(?:d)?|bet|check(?:ed)?|all-in|shove|shoved|limp(?:ed)?)\b|\b(equity|pot odds|range|expected value|bluff(?:ing)?|semi-bluff|position|initiative|bubble pressure|big blinds?)\b/gi;
 
-function expand(text: string) {
+export function expandPokerTerms(text: string) {
   return expansions.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), text);
 }
 
 function styledSentence(sentence: string, key: number) {
-  const expanded = expand(sentence);
+  const expanded = expandPokerTerms(sentence);
   const nodes: React.ReactNode[] = [];
   let last = 0;
   let match: RegExpExecArray | null;
