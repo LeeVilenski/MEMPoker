@@ -241,7 +241,7 @@ export default function Game() {
               <button className={`small ${!simple ? "on" : ""}`} onClick={() => g.setExplain("detailed")}>Detailed</button>
             </div>
           </div>
-          <HandLog h={hand} thoughts={hand.isComplete ? thoughtsFor(hand.config.handNumber) : {}} review={hand.isComplete ? review : undefined} simple={simple} />
+          <HandLog h={hand} thoughts={hand.isComplete ? thoughtsFor(hand.config.handNumber) : {}} review={hand.isComplete ? review : undefined} simple={simple} heroId={HERO_ID} />
         </section>
       )}
 

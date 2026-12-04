@@ -963,3 +963,23 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 .hand-export { display:inline-flex; gap:6px; flex-wrap:wrap; }
 .coaching-hand-actions { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
 .viewer-head-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+
+/* ---------- Hand feed: who had what ---------- */
+.holdings { list-style: none; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.05); border-left: 3px solid var(--gold); }
+.holdings-title { font-weight: 600; font-size: .85rem; margin-bottom: 4px; }
+.holding { display: grid; grid-template-columns: minmax(70px, 7.5rem) auto 1fr; align-items: center; gap: 8px; padding: 2px 0; font-size: .82rem; }
+.holding-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.holding-cards { display: inline-flex; gap: 2px; }
+.holding-status { color: var(--muted); }
+.holding.folded .holding-cards { opacity: .55; }
+.holding.won .holding-status { color: var(--good); }
+.holding.hero .holding-name { font-weight: 600; }
+.why-cards { display: inline-flex; align-items: center; gap: 2px; margin-right: 6px; vertical-align: middle; }
+.why-cards .card.sm { width: 20px; height: 28px; font-size: .62rem; }
+.why-hand { margin-left: 4px; font-size: .75rem; color: var(--text, #eee); opacity: .85; }
+.holdings { margin: 0 0 10px; }
+@media (max-width: 600px) {
+  .holding { grid-template-columns: 1fr auto; row-gap: 1px; padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .holding:last-child { border-bottom: 0; }
+  .holding-status { grid-column: 1 / -1; font-size: .78rem; }
+}
