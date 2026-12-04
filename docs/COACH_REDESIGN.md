@@ -216,7 +216,11 @@ Before the flop, row 2 becomes "Where your hand ranks" (it already exists as `ch
 - Update `coachWording.test.ts` / `coachConsistency.test.ts`. Add a check that no plain-mode sentence about an opponent lacks an example hand or a pot share
 
 ### Phase C: live "Hand helper" (optional setting)
-- Setup option: **Off / Hand strength only / Hand strength + suggestion**. Default for new players: *Hand strength only*. It shows the ladder and price but doesn't tell you what to do, so you still make the decision
+- A **Hand helper** toggle with three settings: **Off / Hand strength / Hand strength + suggestion**
+  - *Hand strength* shows the ladder, the hands they likely have, and the price, but not what to do. You make the decision and the coach marks it afterwards
+  - *Hand strength + suggestion* also shows the best play and its purpose ("Bet ½ pot, for value: worse Jacks call")
+  - It's a switch on the table screen, not just in setup, so you can flip between the two modes mid-session (e.g. guess first, then turn on suggestions to check). The choice is saved with the session
+  - Default for new players: *Hand strength*
 - Runs in the existing Web Worker (`worker.ts`, `aiClient.ts`) using only your view (`publicView` for your seat), so fair play holds. It never sees opponents' cards
 - Bet buttons labelled as shares of the pot
 
@@ -233,5 +237,5 @@ Phase A + B already fixes the "example hands" and "bets as pot share" requests a
 
 - **Example hands must be honest.** Only show combos with real weight in the range, and say "hands like". These are estimates of what a player *would* do, not what they hold.
 - **Keep text short.** Each row should be at most ~2 sentences on the table screen. The longer "why" goes in the review screen.
-- **Live help is a choice.** It makes the game easier. It's off in tournaments unless you turn it on, and the stats panel notes when it was on.
+- **Live help is a choice.** Both helper modes are toggleable at any time. The stats panel notes which hands were played with help on, so you can compare.
 - **Next.js in this repo is non-standard** (see `AGENTS.md`): read `node_modules/next/dist/docs/` before the UI work in Phases B and C.

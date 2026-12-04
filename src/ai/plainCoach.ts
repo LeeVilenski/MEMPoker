@@ -8,7 +8,7 @@
 import type { PlayerAction } from "@/engine/types";
 import { CLASS_PERCENTILE } from "./combos";
 import { openWidth } from "./likelihood";
-import { chance, handName, plainHolding } from "./plain";
+import { chance, handName, plainHolding, potShare } from "./plain";
 import type { OpponentSummary, OptionEval, Thought } from "./rangeBot";
 
 export type PlainVerdict = "good" | "close" | "small-mistake" | "mistake";
@@ -618,18 +618,6 @@ function mathsLine(t: Thought, tookLabel: string, best: string, ctx: PlanContext
   // A good check's numbers would only repeat the "your hand" line.
   if (parts.length === 1 && typeOf(tookLabel) === "check" && typeOf(best) === "check") return undefined;
   return parts.length ? parts.join(" ") : undefined;
-}
-
-/** A bet's size next to the pot, in words: "half the pot", "1½ times the pot". */
-function potShare(x: number, pot: number): string {
-  const r = x / pot;
-  const words: [number, string][] = [
-    [0.25, "a quarter of the pot"], [1 / 3, "a third of the pot"], [0.5, "half the pot"], [2 / 3, "two-thirds of the pot"],
-    [0.75, "three-quarters of the pot"], [1, "the size of the pot"], [1.25, "1¼ times the pot"], [1.5, "1½ times the pot"],
-    [2, "twice the pot"], [3, "three times the pot"],
-  ];
-  const [v, w] = words.reduce((a, b) => (Math.abs(b[0] - r) < Math.abs(a[0] - r) ? b : a));
-  return Math.abs(v - r) / v < 0.12 ? w : `${Math.round(r * 100)}% of the pot`;
 }
 
 /**

@@ -100,3 +100,106 @@ export function handName(cls: string): string {
   if (cls.length === 2) return `a pair of ${R[cls[0]]}s`.replace("Sixs", "Sixes");
   return `${R[cls[0]]}-${R[cls[1]]}${cls[2] === "s" ? " suited" : cls[2] === "o" ? " offsuit" : ""}`;
 }
+
+// ---------------------------------------------------------------------------
+// Bet sizes, prices and outs in plain words
+// ---------------------------------------------------------------------------
+
+const n0 = (x: number) => Math.round(x).toLocaleString("en-GB");
+
+const POT_WORDS: [number, string, string][] = [
+  [0.25, "a quarter of the pot", "¼ pot"],
+  [1 / 3, "a third of the pot", "⅓ pot"],
+  [0.5, "half the pot", "½ pot"],
+  [2 / 3, "two-thirds of the pot", "⅔ pot"],
+  [0.75, "three-quarters of the pot", "¾ pot"],
+  [1, "the size of the pot", "pot"],
+  [1.25, "1¼ times the pot", "1¼× pot"],
+  [1.5, "1½ times the pot", "1½× pot"],
+  [2, "twice the pot", "2× pot"],
+  [3, "three times the pot", "3× pot"],
+];
+
+/**
+ * A bet's size next to the pot it was made into: "half the pot",
+ * "1½ times the pot", or "60% of the pot" when it's between the usual sizes.
+ * `short`: compact form for buttons and logs ("½ pot", "60% pot").
+ */
+export function potShare(bet: number, pot: number, short = false): string {
+  if (pot <= 0) return short ? "all-in" : "everything";
+  const r = bet / pot;
+  const [v, long, brief] = POT_WORDS.reduce((a, b) => (Math.abs(b[0] - r) < Math.abs(a[0] - r) ? b : a));
+  if (Math.abs(v - r) / v < 0.12) return short ? brief : long;
+  return short ? `${Math.round(r * 100)}% pot` : `${Math.round(r * 100)}% of the pot`;
+}
+
+/**
+ * A probability as a small fraction: 0.25 → "1 in 4", 0.3 → "3 in 10",
+ * 0.43 → "3 in 7". Picks the simplest fraction (denominator up to 10)
+ * that's close, so the numbers stay easy to picture.
+ */
+export function fractionText(p: number): string {
+  if (p <= 0) return "never";
+  if (p >= 1) return "every time";
+  let best = { n: 1, d: 2, err: Infinity };
+  for (let d = 2; d <= 10; d++) {
+    const n = Math.max(1, Math.min(d - 1, Math.round(p * d)));
+    const err = Math.abs(n / d - p);
+    // Prefer the smaller denominator unless the bigger one is clearly closer.
+    if (err < best.err - 0.012) best = { n, d, err };
+  }
+  if (best.err > 0.03 && p < 0.1) return `1 in ${Math.round(1 / p)}`;
+  return `${best.n} in ${best.d}`;
+}
+
+/** Share of the time you must win for a call to break even: call / (pot already in the middle + call). */
+export function callNeeds(call: number, pot: number): number {
+  return call / (pot + call);
+}
+
+/** How often a bet must make everyone fold to break even as a pure bluff: bet / (pot + bet). */
+export function bluffNeeds(bet: number, pot: number): number {
+  return bet / (pot + bet);
+}
+
+/** "1 time in 4", "3 times in 10". */
+export function timesIn(p: number): string {
+  const f = fractionText(p);
+  const m = f.match(/^(\d+) in (\d+)$/);
+  if (!m) return f;
+  return `${m[1]} ${m[1] === "1" ? "time" : "times"} in ${m[2]}`;
+}
+
+/**
+ * Facing a bet: the price in one sentence. `pot` is everything in the middle
+ * before you call, their bet included; `theirBet` adds the bet as a share of
+ * the pot it went into.
+ * "They bet half the pot. You call 200 to win 600, so you need to win 1 time in 4."
+ */
+export function priceSentence(call: number, pot: number, theirBet?: number): string {
+  const lead = theirBet !== undefined && pot - theirBet > 0 ? `They bet ${potShare(theirBet, pot - theirBet)}. ` : "";
+  return `${lead}You call ${n0(call)} to win ${n0(pot)}, so you need to win ${timesIn(callNeeds(call, pot))}.`;
+}
+
+/** Making a bet as a bluff: "Betting 300 (three-quarters of the pot) has to make them fold 3 times in 7." */
+export function bluffSentence(bet: number, pot: number): string {
+  return `Betting ${n0(bet)} (${potShare(bet, pot)}) has to make them fold ${timesIn(bluffNeeds(bet, pot))}.`;
+}
+
+/** Chance of hitting one of `outs` cards: next card, and by the river when two cards are to come. */
+export function outsChance(outs: number, boardSize: number, heroCards = 2): { next: number; byRiver?: number } {
+  const unseen = 52 - heroCards - boardSize;
+  const next = outs / unseen;
+  if (boardSize !== 3) return { next };
+  const miss = ((unseen - outs) * (unseen - outs - 1)) / (unseen * (unseen - 1));
+  return { next, byRiver: 1 - miss };
+}
+
+/** "You have 9 outs: about 1 in 5 on the next card, 1 in 3 by the river." */
+export function outsSentence(outs: number, boardSize: number): string {
+  if (boardSize >= 5 || outs <= 0) return "";
+  const n = Math.round(outs);
+  const c = outsChance(n, boardSize);
+  const river = c.byRiver !== undefined ? `, ${fractionText(c.byRiver)} by the river` : "";
+  return `You have ${n} out${n === 1 ? "" : "s"}: about ${fractionText(c.next)} on the next card${river}.`;
+}
