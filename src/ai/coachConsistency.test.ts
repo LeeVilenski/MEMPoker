@@ -32,6 +32,8 @@ describe("coach cards never contradict themselves", () => {
         if (/could have (bet|raised)/.test(c.headline) && /^(Bet|Raise)/.test(d.took)) problems.push(where);
         if (/^Good /.test(c.headline) && d.verdict !== "good") problems.push(where);
         if (/You should have/.test(c.headline) && d.verdict === "good") problems.push(where);
+        const foldRight = d.best === "Fold" || (d.took === "Fold" && d.verdict === "good");
+        if (foldRight && /enough to keep going|good enough to call/.test(c.you)) problems.push(`${where} | ${c.you}`);
       }
     }
     expect(postflop).toBeGreaterThan(50);
@@ -130,9 +132,16 @@ describe("folds before the flop", () => {
     expect(fold.verdict).toBe("good");
     const c = fold.coaching!;
     expect(c.focus).toBe("hand");
-    expect(c.you).toMatch(/^Ten-Seven offsuit is too weak to call a raise/);
+    // Not a hand you'd play from a late seat anyway, raise or no raise.
+    expect(c.you).toBe("You wouldn't play Ten-Seven offsuit from a late seat even if nobody had raised. The raise just makes it an easier fold.");
     expect(c.you).not.toMatch(/out of position/); // a late seat plays after the early raiser
     expect(c.tip).toMatch(/Calling a raise needs a real hand/);
+  });
+
+  it("separates hands you could open from hands good enough to call a raise", () => {
+    const d = reviewHand(facingEarlyRaise(5, "Ad 9s"), "human").decisions[0];
+    expect(d.verdict).toBe("good");
+    expect(d.coaching!.you).toMatch(/^You could raise Ace-Nine offsuit first from a late seat, but it isn't strong enough to call someone who's already raised/);
   });
 
   it("mentions playing out of position only from the blinds", () => {
