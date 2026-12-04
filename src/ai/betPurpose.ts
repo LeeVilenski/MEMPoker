@@ -82,6 +82,10 @@ export interface PurposeInput {
   catchUpShare?: number;
   /** Players still in the hand besides you. */
   opponents?: number;
+  /** This is the coach's pick (so a fold or call that disagrees with the raw odds needs explaining). */
+  best?: boolean;
+  /** You act first after the flop. */
+  outOfPosition?: boolean;
 }
 
 export interface PurposeResult {
@@ -106,13 +110,25 @@ export function classifyPurpose(x: PurposeInput): PurposeResult {
   let purpose: Purpose;
   let detail = "";
 
+  let reasonOverride: string | undefined;
   if (x.action === "fold") {
     purpose = "fold";
-    if (priced) detail = ` You'd need to win ${timesIn(callNeeds(x.amount!, x.pot!))} and you win about ${timesIn(x.equity)}.`;
+    const need = priced ? callNeeds(x.amount!, x.pot!) : undefined;
+    if (need !== undefined && x.best && x.equity >= need && x.street !== "river") {
+      // The raw chance clears the price, but that chance assumes every card comes out for free.
+      reasonOverride =
+        `On paper you win about ${timesIn(x.equity)} and need ${timesIn(need)}, but that's if every card came out with no more betting. ` +
+        `It rarely does: ${x.outOfPosition ? "you act first on every later street, " : ""}more bets are coming, and a hand like this often has to fold before the end or pay more to get there. ` +
+        "So it wins less often than the raw chance says, and the call doesn't pay.";
+    } else if (need !== undefined) detail = ` You'd need to win ${timesIn(need)} and you win about ${timesIn(x.equity)}.`;
   } else if (x.action === "call") {
     const need = priced ? callNeeds(x.amount!, x.pot!) : undefined;
-    purpose = need === undefined || x.equity >= need ? "good-price" : "bad-price";
-    if (need !== undefined) detail = ` You need to win ${timesIn(need)} and you win about ${timesIn(x.equity)}.`;
+    purpose = need === undefined || x.equity >= need || x.best ? "good-price" : "bad-price";
+    if (need !== undefined && x.best && x.equity < need && x.street !== "river")
+      reasonOverride =
+        `On paper you win about ${timesIn(x.equity)} and need ${timesIn(need)}, but when you hit you can win more on later streets, and they sometimes give up. ` +
+        "That extra makes the call worth it.";
+    else if (need !== undefined) detail = ` You need to win ${timesIn(need)} and you win about ${timesIn(x.equity)}.`;
   } else if (x.action === "check") {
     if (x.equity >= 0.65 && (x.betIntoCheck ?? 0) >= 0.35) {
       purpose = "trap";
@@ -148,7 +164,7 @@ export function classifyPurpose(x: PurposeInput): PurposeResult {
 
   // A flop bet after raising first is a c-bet whatever its reason; say so once.
   const cbetNote = isCbet && purpose !== "c-bet" && aggressive ? " It's also a continuation bet: your raise before the flop already told a strong story." : "";
-  return { purpose, label: PURPOSE_LABELS[purpose], reason: `${PURPOSE_IDEA[purpose]}${detail}${cbetNote}`, isCbet };
+  return { purpose, label: PURPOSE_LABELS[purpose], reason: reasonOverride ?? `${PURPOSE_IDEA[purpose]}${detail}${cbetNote}`, isCbet };
 }
 
 /** Did this player make the last raise before the flop? */
@@ -172,7 +188,7 @@ const MADE = /^(Pair|Two Pair|Three of a Kind|Straight|Flush|Full House|Four of 
 export function purposeInput(
   t: Thought,
   o: OptionEval,
-  extra: Pick<PurposeInput, "outs" | "preflopAggressor" | "firstBet" | "catchUpShare" | "opponents"> = {},
+  extra: Pick<PurposeInput, "outs" | "preflopAggressor" | "firstBet" | "catchUpShare" | "opponents" | "best"> = {},
 ): PurposeInput {
   const c = t.context;
   const type = o.action.type;
@@ -188,6 +204,7 @@ export function purposeInput(
     pot: c?.pot,
     // "board pair only" and "no pair" aren't your own hand.
     madeHand: MADE.test(t.myHand),
+    outOfPosition: !t.inPosition,
     betIntoCheck: type === "check" ? t.trap?.betChance : undefined,
     ...extra,
   };

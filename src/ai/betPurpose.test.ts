@@ -79,3 +79,17 @@ describe("strong made hands", () => {
     expect(classifyPurpose({ action: "check", street: "flop", equity: 0.1, outs: 1 }).purpose).toBe("give-up");
   });
 });
+
+describe("when the raw odds and the advice disagree", () => {
+  it("explains a fold that the raw chance would call", () => {
+    const r = classifyPurpose({ action: "fold", street: "preflop", equity: 0.25, amount: 400, pot: 1500, best: true, outOfPosition: true });
+    expect(r.reason).toMatch(/^On paper you win about 1 time in 4 and need 1 time in 5, but/);
+    expect(r.reason).toMatch(/act first/);
+  });
+
+  it("explains a call that the raw chance would fold", () => {
+    const r = classifyPurpose({ action: "call", street: "flop", equity: 0.2, amount: 400, pot: 1000, best: true });
+    expect(r.purpose).toBe("good-price");
+    expect(r.reason).toMatch(/win more on later streets/);
+  });
+});

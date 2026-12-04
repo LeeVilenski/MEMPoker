@@ -455,7 +455,8 @@ export function purposes(t: Thought, took: PlayerAction, logBefore: LogEntry[], 
     firstBet: !streetHasBet(logBefore, t.street),
     catchUpShare: key?.vs?.catchUp?.share,
   };
-  return { mine: classifyPurpose(purposeInput(t, mine, extra)), best: classifyPurpose(purposeInput(t, best, extra)) };
+  const bestP = classifyPurpose(purposeInput(t, best, { ...extra, best: true }));
+  return { mine: mine === best ? bestP : classifyPurpose(purposeInput(t, mine, extra)), best: bestP };
 }
 
 // ---------------------------------------------------------------------------
