@@ -30,6 +30,8 @@ export interface PlainCoaching {
   table: string;
   /** Your hand, in everyday words. */
   you: string;
+  /** Why the recommended action makes sense, tied to this exact decision. */
+  why?: string;
   /** One thing to remember next time. */
   tip: string;
   /** The numbers behind the verdict, in plain words (e.g. "risks 2,700 to win 3,600…"). */
@@ -326,7 +328,7 @@ function chartCoaching(t: Thought, took: PlayerAction, verdict: PlainVerdict, to
     edge && !suitedAce && took.type === "raise" && verdict === "close"
       ? "Close call: raising and folding are about equal with this hand here. Either is fine; just don't limp."
       : headlineFor(verdict, tookLabel, best);
-  return { headline, table, you, tip, focus: "hand" };
+  return { headline, table, you, why: decisionWhy(t, tookLabel, best), tip, focus: "hand" };
 }
 
 
@@ -360,6 +362,38 @@ function openableHere(t: Thought): { openable: boolean; seat: string } | undefin
   return { openable: strength >= 1 - openWidth(behind, (c.seats ?? 9) === 2), seat: seatPhrase(c.heroPosition) };
 }
 
+/** Explain the strategic trade-off in this exact spot without making the user decode the maths. */
+function decisionWhy(t: Thought, tookLabel: string, best: string): string | undefined {
+  const preferred = t.options.find((o) => o.label === best);
+  const action = preferred?.action.type ?? typeOf(best);
+  const eq = t.equity ?? 0;
+  const called = preferred?.equityWhenCalled;
+  const folds = preferred?.foldEquity;
+  const need = t.requiredEquity ?? t.potOdds;
+  if (t.street === "preflop" && t.kind === "chart") {
+    const position = t.chart?.position ?? "this seat";
+    return action === "fold"
+      ? `The key thing is how many players still have to act after you. From ${position}, this hand is not strong enough to risk chips before seeing the flop.`
+      : `The key thing is your position: ${position} gives you ${position === "BTN" || position === "CO" ? "fewer players left to act, so a wider selection of hands can be played" : "more players left to act, so you should be selective"}.`;
+  }
+  if (!preferred) return undefined;
+  if (action === "fold") {
+    if (need !== undefined) return `The call needs you to win often enough to justify its price. Your estimated chance is ${chance(eq)}, so continuing does not earn enough back over time.`;
+    return "The important clue is the strength shown by the betting. You do not have enough reason to put more chips in here; folding keeps those chips for a better spot.";
+  }
+  if (action === "call") {
+    if (called !== undefined && called < 0.5) return "Calling keeps the pot under control. A raise is risky because the hands that continue against it are likely to be stronger than yours.";
+    return "Calling is the middle ground: you pay to see what happens next without building a much bigger pot. Raising is only better when worse hands will continue or better hands can be made to fold.";
+  }
+  if (action === "check") return "A bet needs a purpose: either a worse hand calls and pays you, or a better hand folds. Here, checking avoids putting more chips in when neither outcome is reliable.";
+  if (action === "bet" || action === "raise" || action === "all-in") {
+    if ((called ?? eq) >= 0.5) return "This is mainly a value bet: the hands that continue are still ones you are estimated to beat often enough. You want those worse hands to put more chips in.";
+    if (folds !== undefined) return `This works mainly by making opponents fold. The model estimates they fold ${chance(folds)} of the time; when called, you have less chance of winning, so the fold has to happen often enough to justify the risk.`;
+    return "The point of betting is to make a better hand fold or get called by a worse one. Before betting, ask which of those outcomes you expect here.";
+  }
+  return undefined;
+}
+
 /** Plain coaching for one of your decisions. */
 export function plainCoaching(
   t: Thought,
@@ -372,7 +406,7 @@ export function plainCoaching(
 ): PlainCoaching {
   if (t.kind === "chart" && t.chart) return chartCoaching(t, took, verdict, tookLabel, best, wasAllIn);
   const planned = planCoaching(t, verdict, tookLabel, best, ctx);
-  if (planned) return { ...planned, image: planned.image ?? (ctx.plan === "check-raise" ? imageLine(t) : undefined), maths: planned.maths ?? mathsLine(t, tookLabel, best, ctx) };
+  if (planned) return { ...planned, why: planned.why ?? decisionWhy(t, tookLabel, best), image: planned.image ?? (ctx.plan === "check-raise" ? imageLine(t) : undefined), maths: planned.maths ?? mathsLine(t, tookLabel, best, ctx) };
 
   const { line: table, feel, smallBet } = tableLine(t);
   const eq = t.equity ?? 0;
@@ -492,7 +526,7 @@ export function plainCoaching(
   }
 
   const image = aggressive(tookType) || aggressive(bestType) ? imageLine(t) : undefined;
-  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, image, maths, focus: preflop ? "hand" : "table" };
+  return { headline: headlineFor(verdict, tookLabel, best), table, you, why: decisionWhy(t, tookLabel, best), tip, image, maths, focus: preflop ? "hand" : "table" };
 }
 
 const n0 = (x: number) => Math.round(x).toLocaleString("en-GB");
