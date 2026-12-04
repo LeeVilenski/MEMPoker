@@ -121,6 +121,8 @@ export interface TableChanges {
   joined: { id: string; name: string }[];
   /** You were moved: a whole new table. */
   newTable: boolean;
+  /** The new table comes from the redraw at the start of a day. */
+  redraw?: number;
 }
 
 /** Compare the players at your last hand with the next one's. */
@@ -268,7 +270,10 @@ function dealTournamentHand(s: Session): Session {
 /** Come back for the next day of a multi-day event and deal its first hand. */
 export function startNextDay(s: Session): Session {
   if (!s.tournament?.dayBreak) return s;
-  return dealTournamentHand({ ...s, tournament: nextDayOf(s.tournament) });
+  const day = s.tournament.dayBreak.day + 1;
+  const next = dealTournamentHand({ ...s, tournament: nextDayOf(s.tournament) });
+  const c = next.tableChanges;
+  return c?.newTable && c.handNumber === next.hand?.config.handNumber ? { ...next, tableChanges: { ...c, redraw: day } } : next;
 }
 
 export function heroBust(s: Session): boolean {

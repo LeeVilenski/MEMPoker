@@ -191,7 +191,8 @@ const placeText = (n: number) => ordinal(n).replace(/^(\d+)/, (d) => Number(d).t
 /** Who left and who sat down at your table since the last hand. */
 export function TableNews({ changes, onClose }: { changes: TableChanges; onClose: () => void }) {
   const items: { icon: string; text: string; kind: string }[] = [];
-  if (changes.newTable) items.push({ icon: "🔀", text: "Your table broke up: you've been moved to a new table. New faces, new reads.", kind: "move" });
+  if (changes.redraw) items.push({ icon: "🎟️", text: `Day ${changes.redraw}: seats are redrawn, so everyone starts at a new table. New faces, new reads.`, kind: "move" });
+  else if (changes.newTable) items.push({ icon: "🔀", text: "Your table broke up: you've been moved to a new table. New faces, new reads.", kind: "move" });
   const busted = [...changes.busted].sort((a, b) => b.place - a.place);
   const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
   // One line each for a couple of players; a busy table gets one line for the lot.
@@ -233,7 +234,7 @@ export function DayEnd({ t, onNextDay }: { t: TournamentState; onNextDay: () => 
         <div><dt>Out today</dt><dd>{bustedToday.toLocaleString()} players</dd></div>
       </dl>
       <p>
-        Day {d.day + 1} starts at <b>level {lv.level}</b>: blinds {lv.sb.toLocaleString()}/{lv.bb.toLocaleString()}, ante {lv.ante.toLocaleString()}. Your stack is {bb.toFixed(0)} big blinds there.
+        Tomorrow seats are redrawn, so you&apos;ll start at a new table. Day {d.day + 1} starts at <b>level {lv.level}</b>: blinds {lv.sb.toLocaleString()}/{lv.bb.toLocaleString()}, ante {lv.ante.toLocaleString()}. Your stack is {bb.toFixed(0)} big blinds there.
       </p>
       <button onClick={onNextDay}>Start Day {d.day + 1}</button>
     </div>

@@ -128,7 +128,12 @@ export function startNextDay(prev: TournamentState): TournamentState {
   const t = structuredClone(prev);
   t.dayBreak = undefined;
   t.dayStartRemaining = t.remaining;
-  t.feed.push({ hand: t.round, kind: "info", text: `Day ${dayOf(t)} begins: ${t.remaining.toLocaleString()} players return.` });
+  // Each new day starts with a fresh draw for seats: everyone moves to a new table.
+  // New table ids, so nothing carries over from yesterday's tables.
+  const alive = Object.values(t.entrants).filter((e) => e.place === undefined).map((e) => e.id);
+  const firstId = Math.max(-1, ...t.tables.map((x) => x.id)) + 1;
+  t.tables = drawSeats(alive, t.config.tableSize, createRng(`${t.config.seed}/day/${dayOf(t)}`), t.entrants, firstId);
+  t.feed.push({ hand: t.round, kind: "info", text: `Day ${dayOf(t)} begins: ${t.remaining.toLocaleString()} players return, and seats are redrawn.` });
   return t;
 }
 
@@ -151,6 +156,28 @@ export function formatMoney(x: number, currency: Currency = "£"): string {
 export const levelHands = (t: Pick<TournamentState, "config">) => t.config.handsPerLevel ?? SPEEDS[t.config.speed].handsPerLevel;
 
 const money = (t: TournamentState, x: number) => formatMoney(x, t.config.currency);
+
+/**
+ * Random seating, tables filled as evenly as possible (the opening draw, and
+ * the redraw at the start of each day). Table ids start at `firstId`.
+ */
+function drawSeats(ids: string[], tableSize: number, rng: Rng, entrants: Record<string, Entrant>, firstId: number): SimTable[] {
+  const shuffled = ids.slice();
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const numTables = Math.ceil(ids.length / tableSize);
+  const tables: SimTable[] = Array.from({ length: numTables }, (_, k) => ({ id: firstId + k, seats: Array(tableSize).fill(null), button: -1 }));
+  shuffled.forEach((id, k) => {
+    const t = tables[k % numTables];
+    const seat = Math.floor(k / numTables);
+    t.seats[seat] = id;
+    entrants[id].tableId = t.id;
+    entrants[id].seat = seat;
+  });
+  return tables;
+}
 
 export function createTournament(config: TournamentConfig, heroName = "You", heroId = "you"): TournamentState {
   const rng = createRng(`${config.seed}/setup`);
@@ -182,21 +209,7 @@ export function createTournament(config: TournamentConfig, heroName = "You", her
     ids.push(id);
   }
 
-  // Random seating, tables filled as evenly as possible.
-  const shuffled = ids.slice();
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  const numTables = Math.ceil(n / config.tableSize);
-  const tables: SimTable[] = Array.from({ length: numTables }, (_, id) => ({ id, seats: Array(config.tableSize).fill(null), button: -1 }));
-  shuffled.forEach((id, k) => {
-    const t = tables[k % numTables];
-    const seat = Math.floor(k / numTables);
-    t.seats[seat] = id;
-    entrants[id].tableId = t.id;
-    entrants[id].seat = seat;
-  });
+  const tables = drawSeats(ids, config.tableSize, rng, entrants, 0);
 
   const levels = blindLevels(60);
   return {

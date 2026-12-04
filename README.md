@@ -88,7 +88,7 @@ By default it assumes you bluff a little less than a perfectly balanced player, 
 - **Tournament thinking:** under ~12 BB the bots (and the coach) play push/fold with near-Nash widths. Near the bubble and at the final table, a bubble factor (exact ICM when 12 or fewer are left, approximated before) makes calls risking your stack need more equity, and the coach explains the difference from plain pot odds.
 - **Status bar:** level and blinds, players left, average stack, your stack in BB, your chip rank, Harrington M with zone advice, and a bubble alert.
 - **Your table changes:** a banner says who busted (and in what place), who was moved to balance the tables and who sat down; new players get a "New" tag and busted players an "Out · 176th" tag on their seat.
-- **Multi-day events:** the real-event presets play over days of about ten hours (five two-hour levels in the Main Event). At the end of a day play stops: you bag your chips, see your rank, the average and how many went out, then start the next day.
+- **Multi-day events:** the real-event presets play over days of about ten hours (five two-hour levels in the Main Event). At the end of a day play stops: you bag your chips, see your rank, the average and how many went out, then start the next day at a freshly drawn table.
 - After you bust, "Watch the rest" simulates the tournament to the end and shows the final results.
 - **Hand-for-hand** starts when the field is within one bust per table of the money. Players who bust on the same hand at different tables tie and split the prize for those places, as at the WSOP Main Event bubble.
 

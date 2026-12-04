@@ -24,7 +24,18 @@ describe("multi-day events", () => {
     const next = startNextDay(t);
     expect(next.dayBreak).toBeUndefined();
     expect(next.dayStartRemaining).toBe(t.remaining);
-    expect(next.feed.at(-1)!.text).toMatch(/^Day 2 begins/);
+    expect(next.feed.at(-1)!.text).toMatch(/^Day 2 begins.*seats are redrawn/);
+    // Fresh draw: new tables, everyone still in seated exactly once, tables even.
+    const oldIds = new Set(t.tables.map((x) => x.id));
+    expect(next.tables.every((x) => !oldIds.has(x.id))).toBe(true);
+    const seated = next.tables.flatMap((x) => x.seats.filter(Boolean));
+    expect(seated.length).toBe(next.remaining);
+    expect(new Set(seated).size).toBe(next.remaining);
+    const counts = next.tables.map((x) => x.seats.filter(Boolean).length);
+    expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(1);
+    expect(next.tables.some((x) => x.id === next.entrants[next.heroId].tableId && x.seats.includes(next.heroId))).toBe(true);
+    // Play goes on at the new tables.
+    expect(() => completeRound(next, null)).not.toThrow();
   });
 
   it("single-sitting tournaments have no days", () => {
