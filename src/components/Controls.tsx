@@ -114,7 +114,7 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
           <div className="row presets">
             {presets.map((p) => (
               <button key={p.label} className={`small preset ${betTo === p.to ? "on" : ""}`} onClick={() => setBetTo(p.to)}>
-                <span><kbd className="action-key">{presets.indexOf(p) + 1}</kbd> {p.label}</span>
+                <kbd className="action-key preset-key">{presets.indexOf(p) + 1}</kbd><span>{p.label}</span>
                 <small>{p.to.toLocaleString()}</small>
               </button>
             ))}
@@ -128,7 +128,6 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
             onChange={(e) => setBetTo(Number(e.target.value))}
             aria-label="Bet size"
           />
-          <p className="muted tiny keyboard-hint">Press <kbd className="action-key">1</kbd>–<kbd className="action-key">5</kbd> to make the corresponding raise. <kbd className="action-key">R</kbd> uses the selected custom size.</p>
         </>
       )}
       <p className="muted hint">
