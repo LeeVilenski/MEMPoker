@@ -42,6 +42,50 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
     ];
   }, [hand, legal, pot, step]);
 
+  useEffect(() => {
+    if (!legal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (
+        target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+      )) return;
+
+      switch (event.key.toLowerCase()) {
+        case "f":
+          if (legal.canFold) { event.preventDefault(); onAct({ type: "fold" }); }
+          break;
+        case "x":
+          if (legal.canCheck || legal.canCall) {
+            event.preventDefault();
+            onAct(legal.canCheck ? { type: "check" } : { type: "call" });
+          }
+          break;
+        case "r":
+          if (legal.canBet || legal.canRaise) {
+            event.preventDefault();
+            onAct({ type: legal.canBet ? "bet" : "raise", to: betTo });
+          }
+          break;
+        case "1":
+        case "2":
+        case "3":
+        case "4":
+        case "5": {
+          const preset = presets[Number(event.key) - 1];
+          if (preset && (legal.canBet || legal.canRaise)) {
+            event.preventDefault();
+            onAct({ type: legal.canBet ? "bet" : "raise", to: preset.to });
+          }
+          break;
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [legal, betTo, onAct]);
+
   if (!legal) return null;
   const aggressive = legal.canBet || legal.canRaise;
   const betFraction = aggressive ? (betTo - hand.currentBet) / Math.max(1, pot + legal.callAmount) : 0;
@@ -51,14 +95,17 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
       <div className="row">
         {legal.canFold && (
           <button className="fold" onClick={() => onAct({ type: "fold" })}>
-            Fold
+            Fold <kbd className="action-key">F</kbd>
           </button>
         )}
-        {legal.canCheck && <button onClick={() => onAct({ type: "check" })}>Check</button>}
-        {legal.canCall && <button onClick={() => onAct({ type: "call" })}>Call {legal.callAmount}</button>}
+        {(legal.canCheck || legal.canCall) && (
+          <button onClick={() => onAct(legal.canCheck ? { type: "check" } : { type: "call" })}>
+            {legal.canCheck ? "Check" : "Call " + legal.callAmount} <kbd className="action-key">X</kbd>
+          </button>
+        )}
         {aggressive && (
           <button className="raise" onClick={() => onAct({ type: legal.canBet ? "bet" : "raise", to: betTo })}>
-            {betTo >= legal.maxTo ? "All-in" : legal.canBet ? "Bet" : "Raise to"} {betTo}
+            {betTo >= legal.maxTo ? "All-in" : legal.canBet ? "Bet" : "Raise to"} {betTo} <kbd className="action-key">R</kbd>
           </button>
         )}
       </div>
@@ -67,7 +114,7 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
           <div className="row presets">
             {presets.map((p) => (
               <button key={p.label} className={`small preset ${betTo === p.to ? "on" : ""}`} onClick={() => setBetTo(p.to)}>
-                {p.label}
+                <kbd className="action-key preset-key">{presets.indexOf(p) + 1}</kbd><span>{p.label}</span>
                 <small>{p.to.toLocaleString()}</small>
               </button>
             ))}
