@@ -80,6 +80,31 @@ export function sizingSentence(action: PlayerAction, view: PublicHandState): str
   return `That's ${bbText(action.to / view.config.bigBlind)} big blinds. ${potLine}`;
 }
 
+function actionLabel(a: PlayerAction, call: number): string {
+  if (a.type === "raise") return `Raise to ${a.to}`;
+  if (a.type === "bet") return `Bet ${a.to}`;
+  if (a.type === "call") return `Call ${call}`;
+  return a.type === "check" ? "Check" : "Fold";
+}
+
+/** The chart play with no mixing: in the range you raise (or shove), outside it you check or fold. */
+function chartAction(botAction: PlayerAction, inRange: boolean, view: PublicHandState, mode?: "open" | "push"): PlayerAction {
+  const legal = view.legal;
+  if (!legal) return botAction;
+  if (!inRange) return legal.canCheck ? { type: "check" } : { type: "fold" };
+  if (botAction.type === "raise") return botAction;
+  if (!legal.canRaise) return legal.canCheck ? { type: "check" } : botAction;
+  if (mode === "push") return { type: "raise", to: legal.maxTo };
+  const bb = view.config.bigBlind;
+  const sb = view.config.smallBlind;
+  const limpers = view.log.filter((e) => e.kind === "action" && e.street === "preflop" && e.action === "call").length;
+  const me = view.players.find((p) => p.id === view.viewerId);
+  const live = view.players.filter((p) => !p.folded).length;
+  const base = legal.canCheck ? 3.5 : me?.position === "SB" && live > 2 ? 3 : 2.5;
+  const to = Math.min(legal.maxTo, Math.max(legal.minTo, Math.round((base * bb + bb * limpers) / sb) * sb));
+  return { type: "raise", to };
+}
+
 export function assistHand(view: PublicHandState, models: Record<string, OpponentModel>, mode: Exclude<HelperMode, "off">, riskFactor = 1): HandAssist {
   const coach = createRangeBot(SOLID_REG, `assist-${view.config.handNumber}-${view.log.length}`, () => models, { trapAware: true, imageAware: true });
   const decision = coach.decide(view, [], riskFactor);
@@ -95,15 +120,18 @@ export function assistHand(view: PublicHandState, models: Record<string, Opponen
     const you = `You have ${handName(t.myHand)}${rank ? `: ${rank}` : ""}. From your seat, good players only play about the best ${cut.count} of the 169, down to about ${cut.edge}. ${inRange ? "Yours is one of them." : "Yours isn't."}`;
     const out: HandAssist = { ...base, you };
     if (mode === "suggest") {
-      const raise = decision.action.type === "raise";
-      const sizing = sizingSentence(decision.action, view);
+      // The bots mix it up near the edge of their range so they're harder to read. A coach
+      // shouldn't: suggest exactly what the line above says (in the range → raise, else don't).
+      const action = chartAction(decision.action, inRange, view, t.chart.mode);
+      const raise = action.type === "raise";
+      const sizing = sizingSentence(action, view);
       out.suggestion = {
-        label: t.chosen,
-        action: decision.action,
+        label: actionLabel(action, view.legal?.callAmount ?? 0),
+        action,
         ...(sizing && { sizing }),
         why: raise
           ? "Raise rather than just call: you win the blinds when everyone folds, and you build a pot with a good hand."
-          : decision.action.type === "check"
+          : action.type === "check"
             ? "Nobody raised, so you see the flop for free."
             : "Folding weak hands before the flop costs nothing. Wait for a better one.",
       };

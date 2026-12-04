@@ -57,6 +57,17 @@ describe("live hand helper", () => {
     expect(a.strength).toBeUndefined();
   });
 
+  it("before the flop the suggestion always agrees with the range line", () => {
+    // Hands near the edge: the bots mix raise/fold there, the coach mustn't.
+    for (const cards of ["Ah 9c", "Kd 9c", "Qh Tc", "As 5d", "7h 7d", "Jc Tc", "Ks Jd", "9h 8h"])
+      for (let n = 1; n <= 6; n++) {
+        const s = startHand({ ...config, handNumber: n }, { deck: riggedDeck(["7c 2d", "Kh Qh", cards, "9s 9c"], "Jh 8h 3c 2s 5d") });
+        const a = assistHand(publicView(s, "me"), {}, "suggest");
+        const inRange = /Yours is one of them/.test(a.you);
+        expect(a.suggestion!.action.type, `${cards} #${n}: ${a.you}`).toBe(inRange ? "raise" : "fold");
+      }
+  });
+
   it("is routed through the AI service", () => {
     const view = publicView(facingTurnBet(), "me");
     const r = handleRequest({ type: "assist", view, models: {}, mode: "strength" });
