@@ -32,6 +32,8 @@ describe("coach cards never contradict themselves", () => {
         if (/could have (bet|raised)/.test(c.headline) && /^(Bet|Raise)/.test(d.took)) problems.push(where);
         if (/^Good /.test(c.headline) && d.verdict !== "good") problems.push(where);
         if (/You should have/.test(c.headline) && d.verdict === "good") problems.push(where);
+        const foldRight = d.best === "Fold" || (d.took === "Fold" && d.verdict === "good");
+        if (foldRight && /enough to keep going|good enough to call/.test(c.you)) problems.push(`${where} | ${c.you}`);
       }
     }
     expect(postflop).toBeGreaterThan(50);
@@ -108,5 +110,44 @@ describe("semi-bluffs", () => {
     expect(fold.best).toMatch(/^Raise/);
     expect(fold.coaching!.tip).toMatch(/draw/);
     expect(fold.coaching!.tip).not.toMatch(/looked (weak|unsure)/);
+  });
+});
+
+describe("folds before the flop", () => {
+  // 6 players, button seat 0. Deal order: SB(1) BB(2) UTG(3) HJ(4) CO(5) BTN(0).
+  function facingEarlyRaise(heroSeat: number, heroCards: string): HandState {
+    const players = Array.from({ length: 6 }, (_, i) => ({ id: i === heroSeat ? "human" : `p${i}`, name: i === heroSeat ? "You" : `P${i}`, stack: 6000, isHuman: i === heroSeat }));
+    const hands = Array.from({ length: 6 }, (_, k) => {
+      const seat = (k + 1) % 6;
+      return seat === heroSeat ? heroCards : ["2c 3d", "4c 5d", "Ah Ad", "6c 8d", "9c Jd", "Qc 2h"][k];
+    });
+    let s = startHand({ matchSeed: "f", handNumber: 1, smallBlind: 100, bigBlind: 200, buttonIndex: 0, players }, { deck: riggedDeck(hands, "Ks 9d 4c 6h 2s") });
+    s = play(s, { type: "raise", to: 600 }); // UTG opens
+    while (!s.isComplete) s = play(s, { type: "fold" });
+    return s;
+  }
+
+  it("explains a junk fold by the cards, not by the raiser", () => {
+    const fold = reviewHand(facingEarlyRaise(5, "Td 7s"), "human").decisions[0];
+    expect(fold.verdict).toBe("good");
+    const c = fold.coaching!;
+    expect(c.focus).toBe("hand");
+    // Not a hand you'd play from a late seat anyway, raise or no raise.
+    expect(c.you).toBe("You wouldn't play Ten-Seven offsuit from a late seat even if nobody had raised. The raise just makes it an easier fold.");
+    expect(c.you).not.toMatch(/out of position/); // a late seat plays after the early raiser
+    expect(c.tip).toMatch(/Calling a raise needs a real hand/);
+  });
+
+  it("separates hands you could open from hands good enough to call a raise", () => {
+    const d = reviewHand(facingEarlyRaise(5, "Ad 9s"), "human").decisions[0];
+    expect(d.verdict).toBe("good");
+    expect(d.coaching!.you).toMatch(/^You could raise Ace-Nine offsuit first from a late seat, but it isn't strong enough to call someone who's already raised/);
+  });
+
+  it("mentions playing out of position only from the blinds", () => {
+    const fold = reviewHand(facingEarlyRaise(1, "7d 2s"), "human").decisions[0];
+    expect(fold.verdict).toBe("good");
+    expect(fold.coaching!.you).toMatch(/out of position/);
+    expect(fold.coaching!.tip).toMatch(/blinds/);
   });
 });

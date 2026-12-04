@@ -98,8 +98,9 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
         const angle = angleOf(i);
         const seat = at(angle, 1);
         const bet = at(angle, 0.6);
-        // The button sits beside the seat's bet spot, rotated a little clockwise so it never covers the bet.
-        const btn = at(angle - 0.2, 0.8);
+        // The button sits beside the seat's bet spot, rotated a little clockwise so it never covers the bet
+        // (further out for you, as your cards are bigger).
+        const btn = p.id === heroId ? at(angle - 0.45, 0.9) : at(angle - 0.2, 0.8);
         const info = seats.find((s) => s.id === p.id);
         const isHero = p.id === heroId;
         const st = stats?.[p.id];
