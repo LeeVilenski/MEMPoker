@@ -16,11 +16,19 @@ export async function GET(
     if (!result || result.statusCode !== 200) {
       return Response.json({ error: "History not found." }, { status: 404 });
     }
-    return new Response(result.stream, {
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-      },
+    const record = await new Response(result.stream).json() as { text?: string };
+    const format = new URL(_request.url).searchParams.get("format");
+    if (format === "text") {
+      return new Response(record.text ?? "", {
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Content-Disposition": `attachment; filename="mempoker-history-${id}.txt"`,
+          "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+        },
+      });
+    }
+    return Response.json(record, {
+      headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" },
     });
   } catch {
     return Response.json({ error: "History not found." }, { status: 404 });
