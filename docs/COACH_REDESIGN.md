@@ -224,7 +224,7 @@ Before the flop, row 2 becomes "Where your hand ranks" (it already exists as `ch
 - Runs in the existing Web Worker (`worker.ts`, `aiClient.ts`) using only your view (`publicView` for your seat), so fair play holds. It never sees opponents' cards
 - Bet buttons labelled as shares of the pot
 
-### Phase D: learning layer
+### Phase D: learning layer ✅ done
 - Concept tags and "lesson of the hand"
 - Tappable glossary
 - Quiz mode from past hands

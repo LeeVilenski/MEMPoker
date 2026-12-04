@@ -12,6 +12,9 @@ import { download, exportJson, exportText } from "@/lib/export";
 import { Controls } from "./Controls";
 import { CoachCard } from "./CoachCard";
 import { HandHelper, HelperToggle } from "./HandHelper";
+import { LessonBox } from "./LessonBox";
+import { QuizPanel } from "./QuizPanel";
+import { sessionLessons } from "@/ai/lessons";
 import { HandExport } from "./HandExport";
 import { keyDecision } from "@/ai/coach";
 import { HandLog } from "./HandLog";
@@ -31,6 +34,7 @@ function SessionLearningPanel({ reviews }: { reviews: Record<number, import("@/a
   for (const d of needsWork) byStreet.set(d.street, (byStreet.get(d.street) ?? 0) + 1);
   const focus = [...byStreet.entries()].sort((a, b) => b[1] - a[1])[0];
   const pct = Math.round((good / decisions.length) * 100);
+  const lessons = sessionLessons(reviews);
 
   return (
     <details className="panel learning-panel">
@@ -45,6 +49,22 @@ function SessionLearningPanel({ reviews }: { reviews: Record<number, import("@/a
         <p><b>Suggested focus:</b> {focus[0] === "preflop" ? "Pre-flop choices" : `Your decisions on the ${focus[0]}`} account for the most decisions marked for improvement ({focus[1]} so far). Look for the same situation in your next hands.</p>
       ) : (
         <p>No repeated decision leak is showing yet. Keep reviewing; a larger sample makes patterns more meaningful.</p>
+      )}
+      {lessons.length > 0 && (
+        <div className="session-lessons">
+          <h3>Lessons this session</h3>
+          {lessons.slice(0, 4).map((l) => (
+            <div key={l.concept} className="session-lesson">
+              <p>
+                <b>{l.lesson.title}</b>{" "}
+                <span className={l.missed ? "flag" : "muted"}>
+                  {l.good} right{l.missed ? `, ${l.missed} missed` : ""}
+                </span>
+              </p>
+              {l.missed > 0 && <LessonBox lesson={l.lesson} label="Here's the idea again" />}
+            </div>
+          ))}
+        </div>
       )}
       <p className="muted tiny">These are coaching estimates, not a score of how lucky you were. A sound decision can lose a pot.</p>
       </div>
@@ -259,6 +279,7 @@ export default function Game() {
             <h2>Hand coaching</h2>
             <p className="muted">Your most recent completed hand is open below. Older reviews are kept underneath.</p>
           </div>
+          <QuizPanel reviews={session.reviews} bigBlind={hand.config.bigBlind} />
           {completed.length > 0 ? (
             <div className="coaching-history">
               {completed.map((h, index) => {

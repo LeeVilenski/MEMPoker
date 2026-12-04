@@ -13,6 +13,7 @@ See [PLAN.md](PLAN.md) for the full project plan.
 - [x] **Phase 5: Full ring.** Choose 2–9 players; mobile oval table with HUD stats, last-action labels and dealer button
 - [x] **Beginner coach.** Every decision after the flop shows how your hand stacks up against the hands each opponent would play that way (with real example hands), bet sizes as a share of the pot, the price to call, and why the best play is best (value bet, bluff, semi-bluff, continuation bet…). See [docs/COACH_REDESIGN.md](docs/COACH_REDESIGN.md)
 - [x] **Live hand helper.** On your turn: hand strength and the price, or hand strength plus the coach's suggested play. Toggle it any time (Off / Strength / + Suggestion); it uses only what you can see. Your stats compare mistakes with and without help
+- [x] **Learning layer.** Each decision is tagged with the idea it teaches (value bets, bluffs, c-bets, the price of a call…) with a short lesson; the session panel shows which ideas you keep missing; poker words in the coach's text are tappable for their meaning; and "Test yourself" quizzes you on your own past spots
 - [x] **Tournament mode.** Rising blinds with big-blind antes, no rebuys, payouts and ICM. Fields from 2 to 2,000: you play your table, the rest of the field is simulated hand by hand (tables break, players move, the bubble bursts)
 
 ## Running it
@@ -43,6 +44,7 @@ npm test         # engine + bot tests
 | `src/ai/handVsRange.ts` | Your hand vs an opponent's likely hands: beats you / you beat, example hands, draws, outs, the hand ladder |
 | `src/ai/betPurpose.ts` | Why a play: value bet, bluff, semi-bluff, c-bet, protection, trap, pot control, price |
 | `src/ai/assist.ts` | The live hand helper (your public view only) |
+| `src/ai/lessons.ts`, `glossary.ts`, `quiz.ts` | Lessons per idea, the glossary of poker words, and practice questions from your hands |
 | `src/lib/export.ts` | Session export (readable text for AI analysis, and JSON) |
 | `src/ai/profiles.ts` | Bot personalities and how to beat each one |
 | `src/ai/tracker.ts` | Learns VPIP/PFR/aggression/fold-to-bet/showdown bluffs → opponent models |

@@ -1036,3 +1036,37 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 .presets > button.preset { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; }
 .presets > button.preset small { font-size: .66rem; opacity: .75; font-variant-numeric: tabular-nums; }
 .presets > button.preset.on { outline: 2px solid var(--gold); }
+
+/* ---------- Tappable poker terms ---------- */
+button.term { all: unset; cursor: pointer; border-bottom: 1px dotted currentColor; text-underline-offset: 2px; }
+button.term:hover, button.term[aria-expanded="true"] { color: #9fd3ff; border-bottom-style: solid; }
+button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; border-radius: 2px; }
+.term-def { position: fixed; z-index: 50; display: block; padding: 8px 10px; border-radius: 8px; background: #13281f; border: 1px solid rgba(124,196,255,.35); box-shadow: 0 8px 24px rgba(0,0,0,.45); text-align: left; font-size: .84rem; font-weight: 400; line-height: 1.4; color: var(--ink); text-transform: none; letter-spacing: normal; }
+.term-def i { color: var(--muted); }
+.beginner-glossary dl > div { display: contents; }
+
+/* ---------- Lessons ---------- */
+.lesson-box { font-size: .86rem; line-height: 1.45; padding: 6px 10px; border-radius: 8px; background: rgba(159,211,255,.06); border: 1px solid rgba(159,211,255,.15); }
+.lesson-box summary { cursor: pointer; color: #9fd3ff; }
+.lesson-box summary b { color: var(--ink); }
+.lesson-box p { margin: 6px 0 0; }
+.lesson-example { color: var(--muted); }
+.lesson-rule { font-weight: 600; }
+.session-lessons { display: grid; gap: 8px; margin: 10px 0; }
+.session-lessons h3 { margin: 0; font-size: .9rem; }
+.session-lesson > p { margin: 0 0 4px; }
+
+/* ---------- Practice quiz ---------- */
+.quiz-panel { display: grid; gap: 8px; margin-bottom: 12px; line-height: 1.45; }
+.quiz-panel h3 { margin: 0; font-size: 1rem; }
+.quiz-panel p { margin: 0; }
+.quiz-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.quiz-cards { font-size: 1.05rem; }
+.quiz-q { font-weight: 700; margin-top: 4px !important; }
+.quiz-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.quiz-choices button.right { background: color-mix(in srgb, var(--good) 30%, transparent); border-color: var(--good); color: var(--ink); opacity: 1; }
+.quiz-choices button.wrong { background: color-mix(in srgb, var(--bad) 30%, transparent); border-color: var(--bad); color: var(--ink); opacity: 1; }
+.quiz-good { color: var(--good); font-weight: 600; }
+.quiz-bad { color: var(--warn); font-weight: 600; }
+.quiz-reveal { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.08); }
+.quiz-reveal > button { justify-self: start; }

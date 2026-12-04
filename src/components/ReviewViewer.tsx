@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { keyDecision, VERDICT_LABELS, type DecisionReview, type HandReview } from "@/ai/coach";
 import type { Thought } from "@/ai/rangeBot";
+import { GLOSSARY } from "@/ai/glossary";
 import { describeEntry } from "@/engine/describe";
 import { applyAction, potSize, startHand } from "@/engine/game";
 import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
@@ -348,11 +349,12 @@ export function ReviewViewer({
           <details className="beginner-glossary">
             <summary>Quick poker glossary</summary>
             <dl>
-              <dt>Equity</dt><dd>Your estimated chance of winning against the opponents&apos; possible hands.</dd>
-              <dt>Pot odds</dt><dd>The price of calling compared with the money already in the pot.</dd>
-              <dt>Range</dt><dd>The hands an opponent might have, estimated from their actions.</dd>
-              <dt>Expected value</dt><dd>The average result of making the same decision many times.</dd>
-              <dt>Position</dt><dd>How late you act in a betting round. Acting later gives more information.</dd>
+              {GLOSSARY.map((g) => (
+                <div key={g.term}>
+                  <dt>{g.term[0].toUpperCase() + g.term.slice(1)}</dt>
+                  <dd>{g.meaning}{g.example ? <span className="muted"> {g.example}</span> : null}</dd>
+                </div>
+              ))}
             </dl>
           </details>
         </section>

@@ -1,7 +1,12 @@
 "use client";
 
 import type { DecisionReview } from "@/ai/coach";
+import type React from "react";
+import { GLOSSARY_PATTERN } from "@/ai/glossary";
 import type { LadderRung } from "@/ai/handVsRange";
+import { Term } from "./Term";
+import { conceptOf, LESSONS } from "@/ai/lessons";
+import { LessonBox } from "./LessonBox";
 
 const ICON: Record<DecisionReview["verdict"], string> = {
   good: "✓",
@@ -17,19 +22,44 @@ const STREET: Record<string, string> = {
   river: "On the river",
 };
 
+const CARD = /((?:10|[2-9AKQJ])[♣♦♥♠])/g;
+
 /** Red for hearts and diamonds, so example hands read like real cards. */
-export function Cards({ text }: { text: string }) {
-  const parts = text.split(/((?:10|[2-9AKQJ])[♣♦♥♠])/g);
+function CardText({ text, k }: { text: string; k: string }) {
   return (
     <>
-      {parts.map((p, i) =>
+      {text.split(CARD).map((p, i) =>
         /[♣♦♥♠]$/.test(p) && p.length <= 3 ? (
           // U+FE0E asks for the text glyph, so ♥ doesn't turn into an emoji heart.
-          <span key={i} className={/[♥♦]$/.test(p) ? "cc-red" : undefined}>{p}{"\uFE0E"}</span>
+          <span key={`${k}-${i}`} className={/[♥♦]$/.test(p) ? "cc-red" : undefined}>{p}{"\uFE0E"}</span>
         ) : p,
       )}
     </>
   );
+}
+
+/**
+ * Coach text: coloured card symbols, and the first mention of each poker
+ * term (value bet, outs, pot odds…) is tappable for its meaning.
+ * `terms={false}` for text that shouldn't carry links.
+ */
+export function Cards({ text, terms = true }: { text: string; terms?: boolean }) {
+  if (!terms) return <CardText text={text} k="t" />;
+  const out: React.ReactNode[] = [];
+  const seen = new Set<string>();
+  let last = 0;
+  const re = new RegExp(GLOSSARY_PATTERN.source, "gi");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const key = m[1].toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (m.index > last) out.push(<CardText key={`c${last}`} text={text.slice(last, m.index)} k={`c${last}`} />);
+    out.push(<Term key={`t${m.index}`} word={m[0]} entryTerm={key} />);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(<CardText key={`c${last}`} text={text.slice(last)} k={`c${last}`} />);
+  return <>{out}</>;
 }
 
 /**
@@ -54,7 +84,7 @@ export function HandLadder({ name, rungs }: { name: string; rungs: LadderRung[] 
             <span className="cc-rung-bar" role="cell" aria-label={`${pct < 1 && r.share > 0 ? "under 1" : pct}% of their hands`}>
               <i style={{ width: `${Math.max(r.share > 0 ? 2 : 0, pct)}%` }} />
             </span>
-            <span className="cc-rung-ex" role="cell"><Cards text={r.examples.slice(0, 2).join(" ")} /></span>
+            <span className="cc-rung-ex" role="cell"><Cards text={r.examples.slice(0, 2).join(" ")} terms={false} /></span>
           </div>
         );
       })}
@@ -110,6 +140,10 @@ export function CoachCard({ d, showStreet = false, compact = false }: { d: Decis
         )}
         {row("💡", "Next time", c.tip, "cc-tip")}
       </dl>
+      {(() => {
+        const concept = d.concept ?? conceptOf(d);
+        return concept ? <LessonBox lesson={LESSONS[concept]} /> : null;
+      })()}
       {!compact && c.ladder && (
         <details className="cc-more">
           <summary>See where your hand ranks</summary>

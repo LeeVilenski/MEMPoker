@@ -18,6 +18,7 @@ import { rangeStories, preflopSummary, type RangeStory } from "./rangeStory";
 import { readRanges } from "./reader";
 import { handVsRange, someoneBeatsYou, type HandVsRange } from "./handVsRange";
 import { classifyPurpose, isPreflopAggressor, purposeInput, streetHasBet, type PurposeResult } from "./betPurpose";
+import { conceptOf, type Concept } from "./lessons";
 
 export type Verdict = "good" | "close" | "small-mistake" | "mistake";
 
@@ -69,6 +70,8 @@ export interface DecisionReview {
   strength?: StrengthReport;
   /** Why each play: the purpose of what you did and of the best option. */
   purpose?: { mine: PurposeResult; best: PurposeResult };
+  /** The idea this decision was about (value bet, bluff, price of a call…), for lessons. */
+  concept?: Concept;
   thought: Thought;
 }
 
@@ -359,6 +362,7 @@ export function reviewHand(
       purpose: d.purpose,
     });
     d.plain = coachingText(d.coaching);
+    d.concept = conceptOf(d);
   }
 
   // Summary
