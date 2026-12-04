@@ -57,10 +57,10 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
           if (legal.canFold) { event.preventDefault(); onAct({ type: "fold" }); }
           break;
         case "x":
-          if (legal.canCheck) { event.preventDefault(); onAct({ type: "check" }); }
-          break;
-        case "c":
-          if (legal.canCall) { event.preventDefault(); onAct({ type: "call" }); }
+          if (legal.canCheck || legal.canCall) {
+            event.preventDefault();
+            onAct(legal.canCheck ? { type: "check" } : { type: "call" });
+          }
           break;
         case "r":
           if (legal.canBet || legal.canRaise) {
@@ -68,12 +68,18 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
             onAct({ type: legal.canBet ? "bet" : "raise", to: betTo });
           }
           break;
-        case "a":
-          if (legal.canBet || legal.canRaise) {
+        case "1":
+        case "2":
+        case "3":
+        case "4":
+        case "5": {
+          const preset = presets[Number(event.key) - 1];
+          if (preset && (legal.canBet || legal.canRaise)) {
             event.preventDefault();
-            onAct({ type: legal.canBet ? "bet" : "raise", to: legal.maxTo });
+            onAct({ type: legal.canBet ? "bet" : "raise", to: preset.to });
           }
           break;
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -92,8 +98,11 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
             Fold <kbd className="action-key">F</kbd>
           </button>
         )}
-        {legal.canCheck && <button onClick={() => onAct({ type: "check" })}>Check <kbd className="action-key">X</kbd></button>}
-        {legal.canCall && <button onClick={() => onAct({ type: "call" })}>Call {legal.callAmount} <kbd className="action-key">C</kbd></button>}
+        {(legal.canCheck || legal.canCall) && (
+          <button onClick={() => onAct(legal.canCheck ? { type: "check" } : { type: "call" })}>
+            {legal.canCheck ? "Check" : "Call " + legal.callAmount} <kbd className="action-key">X</kbd>
+          </button>
+        )}
         {aggressive && (
           <button className="raise" onClick={() => onAct({ type: legal.canBet ? "bet" : "raise", to: betTo })}>
             {betTo >= legal.maxTo ? "All-in" : legal.canBet ? "Bet" : "Raise to"} {betTo} <kbd className="action-key">R</kbd>
@@ -105,7 +114,7 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
           <div className="row presets">
             {presets.map((p) => (
               <button key={p.label} className={`small preset ${betTo === p.to ? "on" : ""}`} onClick={() => setBetTo(p.to)}>
-                {p.label}
+                <span><kbd className="action-key">{presets.indexOf(p) + 1}</kbd> {p.label}</span>
                 <small>{p.to.toLocaleString()}</small>
               </button>
             ))}
@@ -119,7 +128,7 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
             onChange={(e) => setBetTo(Number(e.target.value))}
             aria-label="Bet size"
           />
-          <p className="muted tiny keyboard-hint">Press <kbd className="action-key">A</kbd> to move all-in.</p>
+          <p className="muted tiny keyboard-hint">Press <kbd className="action-key">1</kbd>–<kbd className="action-key">5</kbd> to make the corresponding raise. <kbd className="action-key">R</kbd> uses the selected custom size.</p>
         </>
       )}
       <p className="muted hint">
