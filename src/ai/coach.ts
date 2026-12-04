@@ -42,7 +42,7 @@ export interface DecisionReview {
    */
   plan?: "trap" | "set-up-check-raise" | "check-raise";
   /** After you checked: did the opponent bet into you or check behind? */
-  followUp?: "they-bet" | "they-checked";
+  followUp?: "they-bet" | "they-checked" | "they-folded" | "they-called";
   thought: Thought;
 }
 
@@ -381,7 +381,11 @@ function linkPlans(hand: HandState, heroId: string, decisions: DecisionReview[])
           if (n.action === "check") d.followUp = "they-checked";
         }
         if (d.thought.trap && (d.thought.equity ?? 0) >= 0.6) d.plan = "trap";
+      } else if ((e.action === "bet" || e.action === "raise") && !lastCheck) {
+        d.followUp = afterBet(log, i, heroId);
+        lastCheck = undefined;
       } else if (e.action === "raise" && lastCheck) {
+        d.followUp = afterBet(log, i, heroId);
         d.plan = "check-raise";
         // The check was the first half of a plan that worked: judge it with the raise.
         // A weak-hand check before a bad bluff raise is just a check, judged alone.
@@ -394,4 +398,20 @@ function linkPlans(hand: HandState, heroId: string, decisions: DecisionReview[])
       }
     }
   });
+}
+
+/** After your bet or raise: did everyone fold, or did someone call? */
+function afterBet(log: LogEntry[], i: number, heroId: string): "they-folded" | "they-called" | undefined {
+  let called = false;
+  let acted = false;
+  for (let j = i + 1; j < log.length; j++) {
+    const n = log[j];
+    if (n.kind === "street") break;
+    if (n.kind !== "action") continue;
+    if (n.playerId === heroId) break;
+    acted = true;
+    if (n.action !== "fold") called = true;
+  }
+  if (!acted) return undefined;
+  return called ? "they-called" : "they-folded";
 }

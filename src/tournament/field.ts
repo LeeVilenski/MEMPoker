@@ -83,7 +83,10 @@ export interface TournamentState {
   handForHand?: boolean;
 }
 
-const FIRST = ["Dave", "Priya", "Marco", "Sian", "Kofi", "Hannah", "Tomasz", "Aisha", "Gareth", "Mei", "Olu", "Bex", "Rhys", "Nina", "Callum", "Yusuf", "Jess", "Arjun", "Leah", "Sam", "Ines", "Femi", "Kate", "Luis", "Zara", "Owen", "Chloe", "Raj", "Ellie", "Ben", "Ana", "Jamal", "Grace", "Mo", "Freya", "Dan", "Lena", "Tariq", "Holly", "Ivan"];
+const FIRST = ["Dave", "Priya", "Marco", "Sian", "Kofi", "Hannah", "Tomasz", "Aisha", "Gareth", "Mei", "Olu", "Bex", "Rhys", "Nina", "Callum", "Yusuf", "Jess", "Arjun", "Leah", "Sam", "Ines", "Femi", "Kate", "Luis", "Zara", "Owen", "Chloe", "Raj", "Ellie", "Ben", "Ana", "Jamal", "Grace", "Mo", "Freya", "Dan", "Lena", "Tariq", "Holly", "Ivan", "Amir", "Beth", "Carlos", "Dina", "Eli", "Fatima", "Gus", "Hana", "Isaac", "Jo", "Kai", "Lola", "Max", "Noor", "Oscar", "Pia", "Quinn", "Rosa", "Seb", "Tess", "Uma", "Vik", "Wren", "Xavi", "Yara", "Zack", "Alba", "Bruno", "Cleo", "Dev", "Elsa", "Finn", "Gia", "Hugo", "Ida", "Jack", "Kira", "Leo", "Mara", "Ned", "Ola", "Paul", "Rae", "Sol", "Theo", "Una", "Vera", "Will", "Yuki", "Ziggy", "Abe", "Bea", "Cal", "Dot", "Emi", "Flo", "Gil", "Hal", "Ivy", "Joy"];
+
+/** Short surnames, so full names still fit on a seat. FIRST × LAST covers the 10,000-player maximum. */
+const LAST = ["Adams", "Baker", "Clark", "Davis", "Evans", "Fox", "Green", "Hall", "Hill", "James", "King", "Lee", "Moore", "Nash", "Owens", "Price", "Quinn", "Reid", "Shaw", "Turner", "Vance", "Walsh", "Young", "Ahmed", "Bell", "Cole", "Diaz", "Ellis", "Ford", "Gray", "Hart", "Iqbal", "Jones", "Kaur", "Lopez", "Mills", "Nolan", "Okafor", "Patel", "Rossi", "Silva", "Tan", "Usman", "Vega", "Wood", "Yates", "Zhou", "Banks", "Chen", "Doyle", "Egan", "Flynn", "Grant", "Hayes", "Ito", "Jain", "Kim", "Lane", "Marsh", "Ng", "Ortiz", "Park", "Rees", "Sato", "Todd", "Ueda", "Voss", "West", "Xu", "Ali", "Boyd", "Cruz", "Dunn", "Eze", "Frost", "Gill", "Hunt", "Ivey", "Kerr", "Lowe", "Mann", "Nunez", "Oakes", "Pike", "Ray", "Sims", "Tate", "Wade", "York", "Burke", "Crane", "Dale", "Fry", "Hale", "Kent", "Lam", "Moss", "Page", "Rowe", "Stone"];
 
 export function ordinal(n: number): string {
   const s = ["th", "st", "nd", "rd"];
@@ -107,17 +110,23 @@ export function createTournament(config: TournamentConfig, heroName = "You", her
   const entrants: Record<string, Entrant> = {
     [heroId]: { id: heroId, name: heroName, profile: "tag", stack: config.startingStack, tableId: 0, seat: 0 },
   };
-  const usedNames = new Set<string>();
   const pool: ProfileKey[] = ["tag", "tag", "rock", "lag", "station", "maniac", "tag", "rock", "station"];
+  // Small fields use first names only; bigger fields use full names. Names are
+  // drawn without replacement, so nobody shares a name or needs a number.
+  const opponents = n - 1;
+  const firstOnly = opponents <= FIRST.length;
+  const total = firstOnly ? FIRST.length : FIRST.length * LAST.length;
+  const order = Array.from({ length: total }, (_, k) => k);
+  const nameRng = createRng(`${config.seed}/names`);
+  for (let k = 0; k < Math.min(opponents, total); k++) {
+    const j = k + Math.floor(nameRng() * (total - k));
+    [order[k], order[j]] = [order[j], order[k]];
+  }
+  const nameAt = (k: number) =>
+    firstOnly ? FIRST[order[k]] : `${FIRST[order[k] % FIRST.length]} ${LAST[Math.floor(order[k] / FIRST.length)]}`;
   for (let i = 1; i < n; i++) {
-    let name = "";
-    for (let tries = 0; tries < 50; tries++) {
-      const first = FIRST[Math.floor(rng() * FIRST.length)];
-      name = n <= FIRST.length ? first : `${first} ${String.fromCharCode(65 + Math.floor(rng() * 26))}.`;
-      if (!usedNames.has(name)) break;
-    }
-    if (usedNames.has(name)) name = `${name} ${i}`;
-    usedNames.add(name);
+    // Only a field bigger than every name combination (never, with the 10,000 cap) repeats a name.
+    const name = i - 1 < total ? nameAt(i - 1) : `${nameAt((i - 1) % total)} ${Math.floor((i - 1) / total) + 1}`;
     const profile = config.mix === "solid" ? "tag" : pool[Math.floor(rng() * pool.length)] ?? PROFILE_KEYS[0];
     const id = `e${i}`;
     entrants[id] = { id, name, profile, stack: config.startingStack, tableId: 0, seat: 0 };

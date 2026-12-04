@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { applyAction, publicView, startHand } from "@/engine/game";
+import type { HandState, PlayerAction } from "@/engine/types";
+import { riggedDeck } from "@/test/rig";
+import { exportHandText } from "@/lib/export";
+import { reviewHand } from "./coach";
+import { PROFILES, type ProfileKey } from "./profiles";
+import { createRangeBot } from "./rangeBot";
+
+const play = (s: HandState, ...a: PlayerAction[]) => a.reduce((x, y) => applyAction(x, y), s);
+
+describe("coach cards never contradict themselves", () => {
+  it("tips agree with what the table line said, across many simulated hands", () => {
+    const keys = Object.keys(PROFILES) as ProfileKey[];
+    const strongTable = /think they're ahead|feel really strong|feel good about|People don't do that unless/;
+    const problems: string[] = [];
+    let postflop = 0;
+    for (let hn = 1; hn <= 150; hn++) {
+      const players = Array.from({ length: 6 }, (_, i) => ({ id: i === 0 ? "human" : `p${i}`, name: i === 0 ? "You" : `P${i}`, stack: 4000, isHuman: i === 0 }));
+      let s = startHand({ matchSeed: "consistency", handNumber: hn, smallBlind: 10, bigBlind: 20, buttonIndex: hn % 6, players });
+      // A loose "you" so plenty of decisions happen after the flop.
+      const bots = players.map((_, i) => createRangeBot(PROFILES[i === 0 ? (hn % 2 ? "maniac" : "station") : keys[(i + hn) % keys.length]].profile, `b${i}`));
+      for (let guard = 0; !s.isComplete && guard < 200; guard++) {
+        const id = s.players[s.toAct!].id;
+        s = applyAction(s, bots[players.findIndex((p) => p.id === id)].decide(publicView(s, id)).action);
+      }
+      for (const d of reviewHand(s, "human").decisions) {
+        const c = d.coaching!;
+        if (d.street !== "preflop") postflop++;
+        const where = `#${hn} ${d.street} ${d.took}: ${c.headline} | ${c.table} | ${c.tip}`;
+        if (strongTable.test(c.table) && /look(ed)? (weak|unsure)/.test(c.tip)) problems.push(where);
+        if (/could have (bet|raised)/.test(c.headline) && /^(Bet|Raise)/.test(d.took)) problems.push(where);
+        if (/^Good /.test(c.headline) && d.verdict !== "good") problems.push(where);
+        if (/You should have/.test(c.headline) && d.verdict === "good") problems.push(where);
+      }
+    }
+    expect(postflop).toBeGreaterThan(50);
+    expect(problems).toEqual([]);
+  }, 60_000);
+});
+
+describe("the maths line", () => {
+  // Three-way pot: Kate (button) opens, Holly (small blind) and you (big blind) call.
+  function multiwayRiver(...river: PlayerAction[]): HandState {
+    let s = startHand(
+      {
+        matchSeed: "m", handNumber: 3, smallBlind: 100, bigBlind: 200, buttonIndex: 0,
+        players: [
+          { id: "kate", name: "Kate S.", stack: 20000 },
+          { id: "holly", name: "Holly D.", stack: 20000 },
+          { id: "human", name: "You", stack: 20000, isHuman: true },
+        ],
+      },
+      { deck: riggedDeck(["6h 5c", "Qs Td", "Ac 3d"], "Jd 8s 4h Th 2c") },
+    );
+    s = play(s, { type: "raise", to: 600 }, { type: "call" }, { type: "call" });
+    s = play(s, { type: "check" }, { type: "check" }, { type: "bet", to: 600 }, { type: "call" }, { type: "call" });
+    s = play(s, { type: "check" }, { type: "check" }, { type: "check" });
+    return play(s, ...river);
+  }
+
+  it("explains why betting a showdown hand into two players is worse than checking", () => {
+    const h = multiwayRiver({ type: "check" }, { type: "bet", to: 2700 }, { type: "fold" }, { type: "fold" });
+    const bet = reviewHand(h, "human").decisions.at(-1)!;
+    expect(bet.best).toBe("Check");
+    const c = bet.coaching!;
+    expect(c.maths).toMatch(/Betting 2,700 to win 3,600 needs them to fold/);
+    expect(c.maths).toMatch(/both of them have to fold/);
+    expect(c.maths).toMatch(/turns it into a bluff/);
+    // They both folded: the card says so, and why it's still a mistake over time.
+    expect(bet.followUp).toBe("they-folded");
+    expect(c.maths).toMatch(/It worked this time/);
+    // Both opponents are described, not just one.
+    expect(c.table).toMatch(/Kate S\./);
+    expect(c.table).toMatch(/Holly D\./);
+  });
+
+  it("shows the price of a call", () => {
+    const r = reviewHand(multiwayRiver(), "human");
+    const preflopCall = r.decisions[0];
+    expect(preflopCall.coaching!.maths).toMatch(/Calling 400 to win 1,400 needs you to win about 1 time in 5/);
+  });
+
+  it("exports one hand with its coaching as text", () => {
+    const h = multiwayRiver({ type: "check" }, { type: "bet", to: 2700 }, { type: "fold" }, { type: "fold" });
+    const text = exportHandText(h, "human", reviewHand(h, "human"), "WSOP Main Event");
+    expect(text).toMatch(/^MEMPoker · WSOP Main Event · Hand #3/);
+    expect(text).toMatch(/My cards: Q♠ 10♦/);
+    expect(text).toMatch(/COACH: Mistake \(better: Check\)/);
+    expect(text).toMatch(/The maths: /);
+    expect(text).toMatch(/Coach's detailed working: /);
+  });
+});
+
+describe("semi-bluffs", () => {
+  it("explains a raise with a draw as winning two ways, not as the bettor looking weak", () => {
+    // Hero in the big blind with an open-ended straight draw facing a big flop bet.
+    let s = startHand(
+      {
+        matchSeed: "d", handNumber: 1, smallBlind: 10, bigBlind: 20, buttonIndex: 0,
+        players: [{ id: "bot", name: "Dave", stack: 4000 }, { id: "human", name: "You", stack: 4000, isHuman: true }],
+      },
+      { deck: riggedDeck(["3h 6h", "Jh Jd"], "5d 4h Jc 9s 2c") },
+    );
+    s = play(s, { type: "raise", to: 60 }, { type: "call" }, { type: "check" }, { type: "bet", to: 120 }, { type: "fold" });
+    const fold = reviewHand(s, "human").decisions.at(-1)!;
+    expect(fold.verdict).not.toBe("good");
+    expect(fold.best).toMatch(/^Raise/);
+    expect(fold.coaching!.tip).toMatch(/draw/);
+    expect(fold.coaching!.tip).not.toMatch(/looked (weak|unsure)/);
+  });
+});

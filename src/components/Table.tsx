@@ -126,7 +126,15 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
               )}
               <div className="pinfo">
                 <div className="pname">
-                  <span className="pname-text">{p.name}</span>
+                  <span className="pname-text" title={p.name}>
+                    {p.name.includes(" ") ? (
+                      <>
+                        {p.name.slice(0, p.name.indexOf(" "))}{" "}
+                        <span className="pname-last">{p.name.slice(p.name.indexOf(" ") + 1)}</span>
+                        <span className="pname-initial">{p.name.charAt(p.name.indexOf(" ") + 1)}.</span>
+                      </>
+                    ) : p.name}
+                  </span>
                   <span className="badge">{simple ? seatName(p.position) : p.position}</span>
                 </div>
                 <div className="pmeta">
