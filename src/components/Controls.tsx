@@ -26,9 +26,9 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
       const bb = hand.config.bigBlind;
       const clampTo = (x: number) => Math.min(legal.maxTo, Math.max(legal.minTo, x));
       return [
-        { label: "2.5x", to: clampTo(2.5 * bb) },
-        { label: "3x", to: clampTo(3 * bb) },
-        { label: "4x", to: clampTo(4 * bb) },
+        { label: "2.5 BB", to: clampTo(2.5 * bb) },
+        { label: "3 BB", to: clampTo(3 * bb) },
+        { label: "4 BB", to: clampTo(4 * bb) },
         { label: "Pot", to: sized(1) },
         { label: "All-in", to: legal.maxTo },
       ];
@@ -86,6 +86,7 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
       <p className="muted hint">
         {legal.canCall && <>To call {legal.callAmount.toLocaleString()} and win {pot.toLocaleString()}, you need to win {timesIn(callNeeds(legal.callAmount, pot))}. </>}
         {aggressive && hand.street !== "preflop" && <>Your bet is {potShare(betTo - hand.currentBet, pot + legal.callAmount)} ({Math.round(betFraction * 100)}%).</>}
+        {aggressive && hand.street === "preflop" && <>Raising to {betTo.toLocaleString()} is {+(betTo / hand.config.bigBlind).toFixed(1)} big blinds, with {pot.toLocaleString()} in the pot.</>}
       </p>
     </div>
   );

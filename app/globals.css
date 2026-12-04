@@ -1070,3 +1070,8 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 .quiz-bad { color: var(--warn); font-weight: 600; }
 .quiz-reveal { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,.08); }
 .quiz-reveal > button { justify-self: start; }
+.hh-sizing { font-weight: 600; }
+/* On the table the helper scrolls on its own, header pinned, so your action buttons always stay in view. */
+.game-tab-panel.play-panel .hand-helper { max-height: min(30vh, 300px); overflow-y: auto; overscroll-behavior: contain; padding-top: 0; }
+.game-tab-panel.play-panel .hand-helper .hh-head { position: sticky; top: 0; z-index: 1; padding: 8px 0 4px; background: #11251c; }
+.game-tab-panel.play-panel .hand-helper.off { max-height: none; overflow: visible; }

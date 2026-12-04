@@ -37,6 +37,8 @@ export interface HandAssist {
   suggestion?: {
     /** "Bet 300 (¾ pot)", "Fold", "Call 200". */
     label: string;
+    /** For bets and raises: the size next to the pot (and the big blind before the flop). */
+    sizing?: string;
     action: PlayerAction;
     purpose?: PurposeResult;
     why?: string;
@@ -51,6 +53,28 @@ const CLOSE_BB = 0.3;
 function withPotShare(o: OptionEval, pot: number, committed: number): string {
   if (o.action.type !== "bet" && o.action.type !== "raise") return o.label;
   return `${o.label} (${potShare(o.action.to - committed, pot, true)})`;
+}
+
+const n0 = (x: number) => Math.round(x).toLocaleString("en-GB");
+
+/** 2.5 → "2.5", 3 → "3". */
+const bbText = (x: number) => (Math.abs(x - Math.round(x)) < 0.05 ? String(Math.round(x)) : x.toFixed(1));
+
+/**
+ * What a bet or raise means in chips: how big the pot is, and how big your
+ * bet is next to it. Before the flop raises are usually counted in big
+ * blinds, so that's given too.
+ * "That's 2.5 big blinds. There's 500 in the pot, so you'd put in about the size of the pot."
+ */
+export function sizingSentence(action: PlayerAction, view: PublicHandState): string | undefined {
+  if (action.type !== "bet" && action.type !== "raise") return undefined;
+  const me = view.players.find((p) => p.id === view.viewerId);
+  const put = action.to - (me?.committedStreet ?? 0);
+  const pot = view.pot;
+  const share = potShare(put, pot);
+  const potLine = `There's ${n0(pot)} in the pot, so you'd put in ${n0(put)}: ${share}.`;
+  if (view.street !== "preflop") return potLine;
+  return `That's ${bbText(action.to / view.config.bigBlind)} big blinds. ${potLine}`;
 }
 
 export function assistHand(view: PublicHandState, models: Record<string, OpponentModel>, mode: Exclude<HelperMode, "off">, riskFactor = 1): HandAssist {
@@ -68,9 +92,11 @@ export function assistHand(view: PublicHandState, models: Record<string, Opponen
     const out: HandAssist = { ...base, you };
     if (mode === "suggest") {
       const raise = decision.action.type === "raise";
+      const sizing = sizingSentence(decision.action, view);
       out.suggestion = {
         label: t.chosen,
         action: decision.action,
+        ...(sizing && { sizing }),
         why: raise
           ? "Raise rather than just call: you win the blinds when everyone folds, and you build a pot with a good hand."
           : decision.action.type === "check"
@@ -101,6 +127,7 @@ export function assistHand(view: PublicHandState, models: Record<string, Opponen
     suggestion = {
       label: withPotShare(top, pot, committed),
       action: top.action,
+      ...(sizingSentence(top.action, view) && { sizing: sizingSentence(top.action, view) }),
       purpose: p?.best,
       alsoFine: runnerUp && top.ev - runnerUp.ev <= CLOSE_BB * bb ? `${withPotShare(runnerUp, pot, committed)} is about as good here.` : undefined,
     };

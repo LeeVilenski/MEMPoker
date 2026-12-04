@@ -3,7 +3,7 @@ import { applyAction, publicView, startHand } from "@/engine/game";
 import type { HandState, PlayerAction } from "@/engine/types";
 import { riggedDeck } from "@/test/rig";
 import { helpSplit } from "@/game/session";
-import { assistHand } from "./assist";
+import { assistHand, sizingSentence } from "./assist";
 import { handleRequest } from "./service";
 import type { HandReview } from "./coach";
 
@@ -78,5 +78,28 @@ describe("helpSplit", () => {
     expect(split.off).toEqual({ hands: 1, decisions: 2, mistakes: 1 });
     expect(split.strength).toEqual({ hands: 1, decisions: 1, mistakes: 1 });
     expect(split.suggest).toEqual({ hands: 1, decisions: 1, mistakes: 0 });
+  });
+});
+
+describe("bet sizes next to the pot", () => {
+  it("before the flop: big blinds and the pot (your screenshot: 100/200 with a 200 ante)", () => {
+    const players = ["a", "b", "c", "d", "me", "f"].map((id) => ({ id, name: id, stack: 60000, isHuman: id === "me" }));
+    let s = startHand({ matchSeed: "t", handNumber: 1, smallBlind: 100, bigBlind: 200, ante: 200, buttonIndex: 0, players }, {
+      deck: riggedDeck(["7c 2d", "8c 3d", "9c 4d", "Tc 5d", "Kh Ah", "Jc 6d"], "2h 3h 4s 5s 6s"),
+    });
+    while (s.players[s.toAct!].id !== "me") s = applyAction(s, F);
+    const view = publicView(s, "me");
+    expect(view.pot).toBe(500);
+    expect(sizingSentence({ type: "raise", to: 500 }, view)).toBe(
+      "That's 2.5 big blinds. There's 500 in the pot, so you'd put in 500: the size of the pot.",
+    );
+    const a = assistHand(view, {}, "suggest");
+    if (a.suggestion?.action.type === "raise") expect(a.suggestion.sizing).toMatch(/big blinds\. There's 500 in the pot/);
+  });
+
+  it("after the flop: the pot and the share", () => {
+    const view = publicView(facingTurnBet(), "me");
+    expect(sizingSentence({ type: "raise", to: 2400 }, view)).toBe("There's 1,750 in the pot, so you'd put in 2,400: 1¼ times the pot.");
+    expect(sizingSentence({ type: "call" }, view)).toBeUndefined();
   });
 });

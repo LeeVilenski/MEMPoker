@@ -53,6 +53,7 @@ export function HandHelper({ mode, assist, onMode }: { mode: HelperMode; assist:
                 <span className="hh-suggest-label">Coach would</span> <b>{assist.suggestion.label}</b>
                 {pill && <span className="hh-purpose">{pill}</span>}
               </div>
+              {assist.suggestion.sizing && <p className="hh-sizing"><span aria-hidden="true">💰 </span>{assist.suggestion.sizing}</p>}
               {assist.suggestion.why && <p><Cards text={assist.suggestion.why} /></p>}
               {assist.suggestion.alsoFine && <p className="muted tiny">{assist.suggestion.alsoFine}</p>}
             </div>
