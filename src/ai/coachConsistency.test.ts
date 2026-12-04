@@ -4,6 +4,7 @@ import type { HandState, PlayerAction } from "@/engine/types";
 import { riggedDeck } from "@/test/rig";
 import { exportHandText } from "@/lib/export";
 import { reviewHand } from "./coach";
+import { plainCoaching } from "./plainCoach";
 import { PROFILES, type ProfileKey } from "./profiles";
 import { createRangeBot } from "./rangeBot";
 
@@ -149,5 +150,37 @@ describe("folds before the flop", () => {
     expect(fold.verdict).toBe("good");
     expect(fold.coaching!.you).toMatch(/out of position/);
     expect(fold.coaching!.tip).toMatch(/blinds/);
+  });
+});
+
+describe("bet sizing", () => {
+  // Hand #6 of a high roller: AK in the small blind 3-bets, Ned calls, flop A♠ 8♦ J♥.
+  function flopThought() {
+    const names = ["Mo", "Uma", "Vik", "Ned", "Carlos", "Arjun", "You", "Ziggy"];
+    const players = names.map((n) => ({ id: n === "You" ? "human" : n, name: n, stack: 40000, isHuman: n === "You" }));
+    let s = startHand(
+      { matchSeed: "size", handNumber: 6, smallBlind: 100, bigBlind: 200, ante: 200, buttonIndex: 5, players },
+      { deck: riggedDeck(["Ad Kc", "2c 3d", "4h 5s", "6c 7d", "9c 2d", "Qs Td", "3c 4d", "5c 6d"], "As 8d Jh 2h 3h") },
+    );
+    s = play(s, { type: "fold" }, { type: "fold" }, { type: "fold" }, { type: "raise", to: 500 }, { type: "fold" }, { type: "fold" });
+    s = play(s, { type: "raise", to: 800 }, { type: "fold" }, { type: "call" }, { type: "bet", to: 1000 }, { type: "fold" });
+    return reviewHand(s, "human").decisions[1].thought;
+  }
+
+  it("says which way to size and why, with both sizes' numbers", () => {
+    const t = flopThought();
+    const small = t.options.find((o) => o.label === "Bet 1000")!;
+    const big = t.options.find((o) => o.label === "Bet 3000")!;
+    big.ev = small.ev + 220;
+    const c = plainCoaching(t, small.action, small.label, big.label, "small-mistake", false);
+    expect(c.headline).toBe("Right idea, but bet bigger: betting 3,000 was better than 1,000.");
+    expect(c.maths).toMatch(/Betting 1,000 \(half the pot\): they'd fold .*Betting 3,000 \(1½ times the pot\)/);
+    expect(c.maths).toMatch(/Why bigger: you're ahead/);
+    expect(c.maths).toMatch(/about 220 chips more/);
+    expect(c.tip).toMatch(/bet as much as the hands you beat will still call/);
+
+    const back = plainCoaching(t, big.action, big.label, small.label, "small-mistake", false);
+    expect(back.headline).toMatch(/bet smaller/);
+    expect(back.maths).toMatch(/Why smaller/);
   });
 });
