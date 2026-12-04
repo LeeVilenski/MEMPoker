@@ -193,24 +193,32 @@ export default function Game() {
               </>
             ) : hand.isComplete ? (
               <div className="result">
-                <p>
+                <p className="result-line">
                   {awards.map((a, i) => (
                     <span key={i}>
-                      {a.playerId === HERO_ID ? "You win" : `${nameOf(a.playerId)} wins`} {a.amount}
+                      {a.playerId === HERO_ID ? "You win" : `${nameOf(a.playerId)} wins`} {a.amount.toLocaleString()}
                       {a.description ? ` with ${a.description}` : ""}
                       {i < awards.length - 1 ? " · " : ""}
                     </span>
                   ))}
+                  <span className={`result-net ${hand.result!.net[HERO_ID] > 0 ? "win" : hand.result!.net[HERO_ID] < 0 ? "loss" : "muted"}`}>
+                    {hand.result!.net[HERO_ID] > 0 ? `+${hand.result!.net[HERO_ID].toLocaleString()}` : hand.result!.net[HERO_ID] < 0 ? `−${(-hand.result!.net[HERO_ID]).toLocaleString()}` : "±0"}
+                  </span>
                 </p>
-                <p className={hand.result!.net[HERO_ID] > 0 ? "win" : hand.result!.net[HERO_ID] < 0 ? "loss" : "muted"}>
-                  {hand.result!.net[HERO_ID] > 0 ? `You won ${hand.result!.net[HERO_ID]}` : hand.result!.net[HERO_ID] < 0 ? `You lost ${-hand.result!.net[HERO_ID]}` : "No change"}
-                </p>
-                {review ? <p className="coach-summary">🎓 {summaryOf(review)}</p> : <p className="muted">Coach is reviewing…</p>}
-                {review && simple && keyOf(review) && <CoachCard d={keyOf(review)!} showStreet />}
                 <div className="row">
                   <button className="small" onClick={() => setViewing(hand.config.handNumber)}>Review hand</button>
                   {heroBust(session) ? <button onClick={g.rebuy}>Rebuy &amp; continue</button> : <button onClick={g.nextHand}>Next hand</button>}
                 </div>
+                {!review ? (
+                  <p className="muted">Coach is reviewing…</p>
+                ) : simple && keyOf(review)?.coaching ? (
+                  <>
+                    <CoachCard d={keyOf(review)!} showStreet compact />
+                    {review.shown?.map((line) => <p key={line} className="muted tiny">{line}</p>)}
+                  </>
+                ) : (
+                  <p className="coach-summary">🎓 {summaryOf(review)}</p>
+                )}
               </div>
             ) : myTurn ? (
               <Controls hand={hand} onAct={g.act} step={hand.config.smallBlind} />

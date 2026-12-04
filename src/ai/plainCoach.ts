@@ -11,6 +11,14 @@ import type { OpponentSummary, Thought } from "./rangeBot";
 
 export type PlainVerdict = "good" | "close" | "small-mistake" | "mistake";
 
+/** What the coach knows about the plan a decision belonged to. */
+export interface PlanContext {
+  plan?: "trap" | "set-up-check-raise" | "check-raise";
+  followUp?: "they-bet" | "they-checked";
+  /** The opponent the plan was aimed at. */
+  opponent?: string;
+}
+
 export interface PlainCoaching {
   /** One short line: was it right, and if not what to do instead. */
   headline: string;
@@ -62,7 +70,7 @@ function describeMove(text: string): { verb: "bet" | "raise" | "call" | "check" 
 }
 
 /** How the opponent who mattered most is feeling, judged from their last move. */
-function tableLine(t: Thought): { line: string; feel: Feel } {
+function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean } {
   const read = t.reads.find((r) => r.steps.length) ?? t.reads[0];
   if (!read) return { line: "Nobody had shown much yet, so there was little to go on.", feel: "unsure" };
   const feel = feelOf(read);
@@ -93,7 +101,7 @@ function tableLine(t: Thought): { line: string; feel: Feel } {
     default:
       line = `${read.name} hasn't shown much yet, so it's hard to tell how they feel.`;
   }
-  return { line: line + others, feel };
+  return { line: line + others, feel, smallBet: !earlier && move.verb === "bet" && !move.big };
 }
 
 /** "pair of nines" → "a pair of nines"; "no pair" and "two pair" stay as they are. */
@@ -184,10 +192,13 @@ export function plainCoaching(
   best: string,
   verdict: PlainVerdict,
   wasAllIn: boolean,
+  ctx: PlanContext = {},
 ): PlainCoaching {
   if (t.kind === "chart" && t.chart) return chartCoaching(t, took, verdict, tookLabel, best, wasAllIn);
+  const planned = planCoaching(t, verdict, tookLabel, best, ctx);
+  if (planned) return planned;
 
-  const { line: table, feel } = tableLine(t);
+  const { line: table, feel, smallBet } = tableLine(t);
   const eq = t.equity ?? 0;
   const need = t.requiredEquity ?? t.potOdds;
   const holding = t.street === "preflop" ? handName(t.myHand) : withArticle(plainHolding(t.myHand));
@@ -211,7 +222,9 @@ export function plainCoaching(
     else if (valueBet) tip = "When you're probably ahead, bet. Their worse hands will pay you.";
     else tip = "When they look weak, a bet can make them give up. Just don't overdo it.";
   } else if (bestType === "fold") {
-    tip = feel === "monster" || feel === "strong"
+    tip = smallBet && tookType === "call"
+      ? "Even a small bet is too much to call when you can't beat much. Fold and save your chips."
+      : feel === "monster" || feel === "strong"
       ? "When someone bets like they mean it and you have little, let it go."
       : "If you can't beat much and they won't give up, folding saves chips.";
   } else if (bestType === "call") {
@@ -236,4 +249,80 @@ export function plainCoaching(
 /** The coaching as one paragraph, for places that can only show text. */
 export function coachingText(c: PlainCoaching): string {
   return [c.headline, c.table, c.you, c.tip].map(cap).join(" ");
+}
+
+/** How bet-happy the opponent is when checked to, in a few words. */
+function betHabit(who: string, betChance: number): string {
+  if (betChance >= 0.5) return `${who} bets a lot when checked to (${chance(betChance)})`;
+  if (betChance >= 0.3) return `${who} bets ${chance(betChance)} when checked to`;
+  return `${who} is careful and only bets ${chance(betChance)} when checked to`;
+}
+
+/** Traps, check-raises and the checks that set them up. */
+function planCoaching(t: Thought, verdict: PlainVerdict, tookLabel: string, best: string, ctx: PlanContext): PlainCoaching | null {
+  if (!ctx.plan) return null;
+  const who = ctx.opponent ?? "Your opponent";
+  const eq = t.equity ?? 0;
+  const holding = t.street === "preflop" ? handName(t.myHand) : withArticle(plainHolding(t.myHand));
+  const good = verdict === "good" || verdict === "close";
+  const betChance = t.trap?.betChance;
+
+  if (ctx.plan === "set-up-check-raise" && eq < 0.55) {
+    return {
+      headline: good ? "Fine check: it set up your check-raise bluff." : `You should have ${SHOULD[typeOf(best)] ?? "bet"}.`,
+      table: `Checking made you look weak, so ${who} bet. That gave you the chance to raise as a bluff.`,
+      you: `You had ${holding}. You'd win ${chance(eq)} if it came to a showdown.`,
+      tip: "Check-raise bluffs work best with hands that can still improve, like draws.",
+    };
+  }
+
+  if (ctx.plan === "set-up-check-raise") {
+    return {
+      headline: good ? "Good trap: you checked to set up a check-raise." : `Risky trap: you should have ${SHOULD[typeOf(best)] ?? "bet"}.`,
+      table: `Checking made you look weak, so ${who} bet into you.${betChance !== undefined ? ` ${cap(betHabit(who, betChance))}.` : ""}`,
+      you: `You had ${holding}. You'd win ${chance(eq)}.`,
+      tip: good
+        ? "Checking a strong hand works best against players who like to bet. Let them bet, then raise."
+        : "Only trap players who bet a lot. Against careful players, just bet your good hands.",
+    };
+  }
+
+  if (ctx.plan === "check-raise") {
+    const opt = t.options.find((o) => o.label === tookLabel);
+    const value = (opt?.equityWhenCalled ?? 0) >= 0.5 || eq >= 0.55;
+    const folds = opt?.foldEquity ?? 0;
+    const headline = verdict === "good"
+      ? `Good check-raise${value ? "" : " bluff"}.`
+      : verdict === "close"
+        ? typeOf(best) === "raise" ? `Good check-raise. ${best.replace(/^Raise to/, "Raising to")} was a touch better.` : `Close call: you could have ${SHOULD[typeOf(best)] ?? best.toLowerCase()} instead.`
+        : `This check-raise didn't pay. You should have ${SHOULD[typeOf(best)] ?? best.toLowerCase()}.`;
+    const table = value
+      ? `${who} bet because your check made you look weak. Your raise leaves them feeling trapped: they're stuck with a hand they now have to pay to keep.`
+      : `${who} bet because your check made you look weak. Your raise says you've got a big hand, so they'll give up ${chance(folds)}.`;
+    const you = `You had ${holding}. You'd win ${chance(eq)}${value ? "" : " if they keep going"}.`;
+    let tip: string;
+    if (verdict === "good" || verdict === "close") tip = value
+      ? "Check-raising works best against players who bet a lot. Let them put chips in, then strike."
+      : "A check-raise bluff works against players who bet a lot with weak hands. Don't try it on stubborn callers.";
+    else tip = value
+      ? "A strong hand doesn't always need a raise. If only better hands will call, just call."
+      : "Bluff check-raises need a player who folds. This one sticks around too often.";
+    return { headline, table, you, tip };
+  }
+
+  // A check with a strong hand, hoping they bet.
+  const habit = betChance !== undefined ? betHabit(who, betChance) : `${who} may bet`;
+  let table: string;
+  if (ctx.followUp === "they-bet") table = `Checking made you look weak, so ${who} bet into you. The trap worked.`;
+  else if (ctx.followUp === "they-checked") table = `${who} checked too, so the trap won nothing this time. ${cap(habit)}.`;
+  else table = `${cap(habit)}.`;
+  const headline = verdict === "good"
+    ? "Good trap."
+    : verdict === "close"
+      ? "Close call: betting was about as good as trapping."
+      : `You should have ${SHOULD[typeOf(best)] ?? "bet"}. This player won't bet for you.`;
+  const tip = verdict === "good" || verdict === "close"
+    ? "Checking a strong hand works against players who like to bet. Make sure you raise or call when they do."
+    : "Against careful players, bet your strong hands yourself. They won't do it for you.";
+  return { headline, table, you: `You had ${holding}. You'd win ${chance(eq)}.`, tip };
 }

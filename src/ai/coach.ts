@@ -36,6 +36,13 @@ export interface DecisionReview {
   plain?: string;
   /** Plain advice split into short parts for display. */
   coaching?: PlainCoaching;
+  /**
+   * A plan this decision was part of: a check with a strong hand hoping they
+   * bet ("trap"), the check before a check-raise, or the check-raise itself.
+   */
+  plan?: "trap" | "set-up-check-raise" | "check-raise";
+  /** After you checked: did the opponent bet into you or check behind? */
+  followUp?: "they-bet" | "they-checked";
   thought: Thought;
 }
 
@@ -44,6 +51,8 @@ export interface HandReview {
   summary: string;
   /** Plain-English summary. */
   plainSummary?: string;
+  /** Opponents' cards shown at showdown, one line each. */
+  shown?: string[];
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -197,6 +206,10 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
         : `as a bluff/semi-bluff: they fold about ${pct(o.foldEquity ?? 0)} of the time`
       : "";
 
+  if (t.trap && mine.action.type === "check") {
+    const reply = t.trap.bestReply === "check-raise" ? "check-raise" : t.trap.bestReply === "call" ? "call" : "fold";
+    lines.push(`If you check, they bet about ${pct(t.trap.betChance)} of the time, and your best reply is to ${reply}.`);
+  }
   if (verdict === "good" && mine !== best) {
     lines.push(`Fine: ${best.label} was about equal (within ${(loss / bb).toFixed(1)} BB).`);
   } else if (verdict === "good") {
@@ -240,9 +253,10 @@ export function reviewHand(
   riskFactor = 1,
 ): HandReview {
   const bb = hand.config.bigBlind;
-  const coach = createRangeBot(SOLID_REG, `coach-${hand.config.handNumber}`, () => models);
+  const coach = createRangeBot(SOLID_REG, `coach-${hand.config.handNumber}`, () => models, { trapAware: true });
   let s = startHand(hand.config, { deck: hand.initialDeck });
   const decisions: DecisionReview[] = [];
+  const pending: { d: DecisionReview; took: PlayerAction; allIn: boolean }[] = [];
 
   hand.log.forEach((e, logIndex) => {
     if (e.kind !== "action" || s.isComplete) return;
@@ -256,12 +270,18 @@ export function reviewHand(
             ? pushReview(thought, took, logIndex, e.isAllIn)
             : chartReview(thought, took, logIndex)
           : evReview(thought, took, bb, logIndex, e.street);
-      d.coaching = plainCoaching(d.thought, took, d.took, d.best, d.verdict, e.isAllIn);
-      d.plain = coachingText(d.coaching);
       decisions.push(d);
+      pending.push({ d, took, allIn: e.isAllIn });
     }
     s = applyAction(s, took);
   });
+
+  linkPlans(hand, heroId, decisions);
+  const opponentName = (d: DecisionReview) => d.thought.reads.find((r) => r.steps.length)?.name ?? d.thought.reads[0]?.name;
+  for (const { d, took, allIn } of pending) {
+    d.coaching = plainCoaching(d.thought, took, d.took, d.best, d.verdict, allIn, { plan: d.plan, followUp: d.followUp, opponent: opponentName(d) });
+    d.plain = coachingText(d.coaching);
+  }
 
   // Summary
   const net = hand.result?.net[heroId] ?? 0;
@@ -289,7 +309,7 @@ export function reviewHand(
     summary = `Well played: no clear mistakes.`;
   }
   if (reveal.length) summary += ` ${reveal.join(" ")}`;
-  return { decisions, summary, plainSummary: plainSummary(decisions, worst, net, !!hand.result?.wentToShowdown, reveal) };
+  return { decisions, summary, plainSummary: plainSummary(decisions, worst, net, !!hand.result?.wentToShowdown, reveal), shown: reveal };
 }
 
 // ---------------------------------------------------------------------------
@@ -334,4 +354,44 @@ export function keyDecision(review: HandReview): DecisionReview | undefined {
     .filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake")
     .sort((a, b) => b.evLoss - a.evLoss);
   return flagged[0] ?? review.decisions.find((d) => d.verdict === "close") ?? review.decisions.at(-1);
+}
+
+/**
+ * Connect decisions that belong together. A check followed by a raise on the
+ * same street is one check-raise plan; a check with a strong hand that could
+ * induce a bet is a trap. Also notes what the opponent did after each check.
+ */
+function linkPlans(hand: HandState, heroId: string, decisions: DecisionReview[]): void {
+  const byIndex = new Map(decisions.map((d) => [d.logIndex, d]));
+  const log = hand.log;
+  let lastCheck: DecisionReview | undefined;
+  log.forEach((e, i) => {
+    if (e.kind === "street") lastCheck = undefined;
+    if (e.kind !== "action") return;
+    const d = byIndex.get(i);
+    if (e.playerId === heroId && d && e.street !== "preflop") {
+      if (e.action === "check") {
+        lastCheck = d;
+        // What happened next on this street?
+        for (let j = i + 1; j < log.length; j++) {
+          const n = log[j];
+          if (n.kind === "street") break;
+          if (n.kind !== "action" || n.playerId === heroId) continue;
+          if (n.action === "bet") { d.followUp = "they-bet"; break; }
+          if (n.action === "check") d.followUp = "they-checked";
+        }
+        if (d.thought.trap && (d.thought.equity ?? 0) >= 0.6) d.plan = "trap";
+      } else if (e.action === "raise" && lastCheck) {
+        d.plan = "check-raise";
+        // The check was the first half of a plan that worked: judge it with the raise.
+        // A weak-hand check before a bad bluff raise is just a check, judged alone.
+        const raiseOk = d.verdict === "good" || d.verdict === "close";
+        if (raiseOk || (lastCheck.thought.equity ?? 0) >= 0.55) lastCheck.plan = "set-up-check-raise";
+        if (raiseOk && (lastCheck.verdict === "mistake" || lastCheck.verdict === "small-mistake")) lastCheck.verdict = "close";
+        lastCheck = undefined;
+      } else {
+        lastCheck = undefined;
+      }
+    }
+  });
 }

@@ -18,6 +18,7 @@ import { COMBO_INDEX, COMBO_CLASS, NUM_COMBOS, PREFLOP_STRENGTH } from "./combos
 import { equityVsRanges } from "./equity";
 import {
   openWidth,
+  pBet,
   PUSH_FOLD_BB,
   pushWidth,
   pContinuePostflop,
@@ -85,6 +86,11 @@ export interface Thought {
   riskFactor?: number;
   /** Equity needed to call once tournament pressure is included. */
   requiredEquity?: number;
+  /**
+   * Set when checking could be a trap (coach only): how often the opponent bets
+   * into a check, and the best reply when they do.
+   */
+  trap?: { betChance: number; bestReply: "fold" | "call" | "check-raise"; replyEv: number; checkBackEv: number };
   /** Snapshot of the decision spot, used to explain the actual price and board. */
   context?: { pot: number; callAmount: number; heroPosition: string; heroCommittedStreet: number; board: string[] };
   chosen: string;
@@ -116,10 +122,105 @@ function isInPosition(view: PublicHandState, me: PublicPlayerState): boolean {
   return order[order.length - 1]?.id === me.id;
 }
 
+/**
+ * The value of checking when one opponent is still to act after us on this
+ * street. They either check back (we realise our equity against their
+ * checking hands) or bet into us, and then we pick the best of folding,
+ * calling and check-raising against the hands they bet with.
+ */
+function trapValue(
+  view: PublicHandState,
+  me: PublicPlayerState,
+  reads: OpponentRead[],
+  models: Record<string, OpponentModel>,
+  hero: [number, number],
+  board: number[],
+  pot: number,
+  realization: number,
+  BF: number,
+  rng: () => number,
+): { ev: number; info: NonNullable<Thought["trap"]> } | null {
+  const live = reads.filter((r) => {
+    const p = view.players.find((x) => x.id === r.playerId);
+    return p && !p.folded;
+  });
+  if (live.length !== 1) return null;
+  const r = live[0];
+  const opp = view.players.find((x) => x.id === r.playerId)!;
+  // Only a trap if they act after us and both of us still have chips to bet.
+  if (isInPosition(view, me) || opp.allIn || opp.stack <= 0 || me.stack <= 0) return null;
+  const m = models[r.playerId] ?? STANDARD_MODEL;
+  const table = strengthTable(board);
+  const rel = relativePercentile(r.weights, table.strength);
+  const f = 0.6; // a typical bet into a check
+  const B = Math.max(1, Math.min(Math.round(pot * f), opp.stack, me.stack));
+  const betW = new Float64Array(NUM_COMBOS);
+  const checkW = new Float64Array(NUM_COMBOS);
+  let total = 0;
+  let betting = 0;
+  for (let i = 0; i < NUM_COMBOS; i++) {
+    const w = r.weights[i];
+    if (!w) continue;
+    const pb = pBet(rel[i], B / pot, table.bucket[i] === Bucket.Draw, m);
+    betW[i] = w * pb;
+    checkW[i] = w * (1 - pb);
+    total += w;
+    betting += w * pb;
+  }
+  if (total <= 0) return null;
+  const betChance = betting / total;
+  const eqCheck = equityVsRanges(hero, board, [checkW], rng, 600);
+  const checkBackEv = eqCheck * realization * pot;
+
+  // They bet B: the pot is now pot + B.
+  const potB = pot + B;
+  const eqBet = equityVsRanges(hero, board, [betW], rng, 600);
+  const R = view.street === "river" ? 1 : realization;
+  const callAllIn = B >= me.stack;
+  const callEv = eqBet * (callAllIn ? 1 : R) * potB - (1 - eqBet * (callAllIn ? 1 : R)) * B * BF;
+  // Check-raise to about 3× their bet (or all-in if that's most of our stack).
+  let X = Math.min(me.stack, B * 3);
+  if (X > me.stack * 0.6) X = me.stack;
+  let crEv = -Infinity;
+  if (X > B && opp.stack > B) {
+    const C = Math.min(X, opp.stack) - B;
+    const facingF = C / Math.max(1, potB + X - C);
+    const relBet = relativePercentile(betW, table.strength);
+    const contW = new Float64Array(NUM_COMBOS);
+    let bt = 0;
+    let cont = 0;
+    for (let i = 0; i < NUM_COMBOS; i++) {
+      const w = betW[i];
+      if (!w) continue;
+      const pc = pContinuePostflop(relBet[i], facingF, table.bucket[i] === Bucket.Draw, m);
+      contW[i] = w * pc;
+      bt += w;
+      cont += w * pc;
+    }
+    const pFold = bt > 0 ? 1 - cont / bt : 1;
+    const eqC = cont > 0 ? equityVsRanges(hero, board, [contW], rng, 600) : eqBet;
+    const Rc = X >= me.stack || view.street === "river" ? 1 : realization;
+    const eqR = eqC * Rc;
+    crEv = pFold * potB + (1 - pFold) * (eqR * (potB + C) - (1 - eqR) * X * BF);
+  }
+  const replies: [NonNullable<Thought["trap"]>["bestReply"], number][] = [["fold", 0], ["call", callEv], ["check-raise", crEv]];
+  const [bestReply, replyEv] = replies.reduce((a, b) => (b[1] > a[1] ? b : a));
+  return {
+    ev: betChance * replyEv + (1 - betChance) * checkBackEv,
+    info: { betChance, bestReply, replyEv, checkBackEv },
+  };
+}
+
 export function createRangeBot(
   profile: BotProfile = SOLID_REG,
   seed = "range-bot",
   models: () => Record<string, OpponentModel> = () => ({}),
+  /**
+   * `trapAware`: value a check by what happens next when the opponent may bet
+   * into it (a trap or check-raise), not just by the current pot. Used by the
+   * coach; the playing bots keep the simpler valuation.
+   */
+  opts: { trapAware?: boolean } = {},
 ): Bot & { decide(view: PublicHandState, extraTos?: number[], riskFactor?: number): ThinkingDecision } {
   return {
     name: profile.name,
@@ -264,7 +365,16 @@ export function createRangeBot(
 
       const options: OptionEval[] = [];
       if (legal.canFold) options.push({ label: "Fold", action: { type: "fold" }, ev: 0, probability: 0 });
-      if (legal.canCheck) options.push({ label: "Check", action: { type: "check" }, ev: equity * realization * pot, probability: 0 });
+      let trap: Thought["trap"];
+      let checkEv = equity * realization * pot;
+      if (opts.trapAware && legal.canCheck && board.length >= 3) {
+        const t = trapValue(view, me, reads, opponentsModels, hero, board, pot, realization, BF, rng);
+        if (t) {
+          trap = t.info;
+          checkEv = t.ev;
+        }
+      }
+      if (legal.canCheck) options.push({ label: "Check", action: { type: "check" }, ev: checkEv, probability: 0 });
       if (legal.canCall) {
         // No more betting after this call (we're all-in, or every opponent is): equity is fully realised.
         const opponentsAllIn = reads.every((r) => view.players.find((p) => p.id === r.playerId)!.allIn);
@@ -402,6 +512,7 @@ export function createRangeBot(
         equity,
         potOdds,
         realization,
+        trap,
         riskFactor: BF,
         requiredEquity: legal.canCall ? (toCall * BF) / (pot + toCall * BF) : undefined,
         context: { pot, callAmount: toCall, heroPosition: me.position, heroCommittedStreet: me.committedStreet, board: view.board.map(prettyCard) },

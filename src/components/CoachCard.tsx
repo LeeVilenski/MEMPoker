@@ -17,11 +17,12 @@ const STREET: Record<string, string> = {
 };
 
 /** One decision explained in plain words: verdict, the table, your hand, and a tip. */
-export function CoachCard({ d, showStreet = false }: { d: DecisionReview; showStreet?: boolean }) {
+/** `compact`: skip the "your hand" line (for the table screen, where your cards are already showing). */
+export function CoachCard({ d, showStreet = false, compact = false }: { d: DecisionReview; showStreet?: boolean; compact?: boolean }) {
   const c = d.coaching;
   if (!c) return <p className="coach-card-fallback">{d.plain ?? d.note}</p>;
   return (
-    <div className={`coach-card ${d.verdict}`}>
+    <div className={`coach-card ${d.verdict} ${compact ? "compact" : ""}`}>
       <div className="cc-head">
         <span className="cc-icon" aria-hidden="true">{ICON[d.verdict]}</span>
         <div>
@@ -34,10 +35,12 @@ export function CoachCard({ d, showStreet = false }: { d: DecisionReview; showSt
           <dt><span aria-hidden="true">👀</span> The table</dt>
           <dd>{c.table}</dd>
         </div>
-        <div>
-          <dt><span aria-hidden="true">🃏</span> Your hand</dt>
-          <dd>{c.you}</dd>
-        </div>
+        {!compact && (
+          <div>
+            <dt><span aria-hidden="true">🃏</span> Your hand</dt>
+            <dd>{c.you}</dd>
+          </div>
+        )}
         <div className="cc-tip">
           <dt><span aria-hidden="true">💡</span> Next time</dt>
           <dd>{c.tip}</dd>
