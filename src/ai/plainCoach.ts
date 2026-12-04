@@ -77,7 +77,8 @@ function describeMove(text: string): { verb: "bet" | "raise" | "call" | "check" 
 
 /** How the opponent who mattered most is feeling, judged from their last move. */
 function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean } {
-  const read = t.reads.find((r) => r.steps.length) ?? t.reads[0];
+  // The player who just acted on this street matters most; otherwise the first one who acted.
+  const read = t.reads.find((r) => r.steps.at(-1)?.street === t.street) ?? t.reads.find((r) => r.steps.length) ?? t.reads[0];
   if (!read) return { line: "Nobody had shown much yet, so there was little to go on.", feel: "unsure" };
   const feel = feelOf(read);
   if (!read.steps.length) return { line: `${read.name} hasn't shown much yet, so it's hard to tell how they feel.`, feel: "unsure" };
@@ -109,7 +110,7 @@ function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean }
   }
   const rest = t.reads.filter((x) => x !== read && x.steps.length);
   if (rest.length) {
-    const more = rest.slice(0, 2).map((x) => `${x.name} ${describeMove(x.steps.at(-1)!.text).phrase}.`).join(" ");
+    const more = rest.slice(0, 2).map((x) => ((ph) => `${x.steps.at(-1)!.street !== t.street && !/before the flop|on the /.test(ph) ? "Earlier, " : ""}${x.name} ${ph}.`)(describeMove(x.steps.at(-1)!.text).phrase)).join(" ");
     const n = rest.length + 1;
     line += ` ${more} With ${n} players still in, at least one of them often has something decent.`;
   } else if (t.reads.length > 1) {
@@ -284,7 +285,11 @@ export function plainCoaching(
   // also counts what happens later in the hand, not just the raw win chance.
   const foldRight = bestT === "fold" || (tookT === "fold" && verdict === "good");
   let you = `You had ${holding}. You'd win ${chance(eq)}.`;
-  if (need !== undefined && need > 0) {
+  if (t.pots && t.pots.length > 1) {
+    // Side pots: an all-in player can only win the pot they paid into.
+    you = `You had ${holding}. ${potsSentence(t.pots)}`;
+    you += foldRight ? " Together that's not enough for the price of calling." : " Together that's enough for the price of calling.";
+  } else if (need !== undefined && need > 0) {
     if (eq < need) you += " That's not enough for the price of calling.";
     else if (foldRight) you += " That's close to the price, but hands like this often lose more chips later in the hand.";
     else you += " That's enough to keep going for this price.";
@@ -365,6 +370,22 @@ export function plainCoaching(
 const n0 = (x: number) => Math.round(x).toLocaleString("en-GB");
 
 /** "about 3 times in 7": finer than chance() for break-even points. */
+/** "Uma", "Uma and Carlos", "Uma, Carlos and Vik". */
+function listNames(names: string[], join = "and"): string {
+  return names.length <= 1 ? names[0] ?? "" : `${names.slice(0, -1).join(", ")} ${join} ${names.at(-1)}`;
+}
+
+/** Your chance in each pot when someone is all-in for less. */
+function potsSentence(pots: NonNullable<Thought["pots"]>): string {
+  return pots
+    .map((p, i) => {
+      const what = i === 0 ? `The main pot (${n0(p.amount)})` : `${pots.length > 2 ? `Side pot ${i}` : "The side pot"} (${n0(p.amount)})`;
+      const vs = p.against.length > 1 ? `beating ${listNames(p.against)}` : `only beating ${p.against[0]}`;
+      return `${what} needs ${vs}: you'd do that ${chance(p.equity)}.`;
+    })
+    .join(" ");
+}
+
 function times(p: number): string {
   if (p <= 0.02) return "almost never";
   if (p >= 0.97) return "almost every time";
@@ -392,6 +413,12 @@ function mathsLine(t: Thought, tookLabel: string, best: string, ctx: PlanContext
     const type = o.action.type;
     if (type === "call") {
       const need = t.requiredEquity ?? t.potOdds ?? 0;
+      if (t.pots && t.pots.length > 1) {
+        const total = t.pots.reduce((a, p) => a + p.amount, 0);
+        const back = t.pots.reduce((a, p) => a + p.equity * p.amount, 0);
+        const cmp = Math.abs(back - c.callAmount) < c.callAmount * 0.05 ? "about the same as" : back > c.callAmount ? "more than" : "less than";
+        return `Calling ${n0(c.callAmount)} plays for ${t.pots.length} pots worth ${n0(total)}. On average you'd win back about ${n0(back)}, ${cmp} the ${n0(c.callAmount)} it costs.`;
+      }
       return `Calling ${n0(c.callAmount)} to win ${n0(c.pot)} needs you to win ${times(need)}. You'd win ${chance(eq)} ${against}.`;
     }
     if (type === "check") {
@@ -403,6 +430,17 @@ function mathsLine(t: Thought, tookLabel: string, best: string, ctx: PlanContext
       const folds = o.foldEquity ?? 0;
       const called = o.equityWhenCalled ?? 0;
       const verb = type === "bet" ? "Betting" : "Raising";
+      const allInNames = t.reads.filter((r) => r.allIn).map((r) => r.name);
+      const others = t.reads.filter((r) => !r.allIn).map((r) => r.name);
+      if (o.isolation && allInNames.length && others.length) {
+        // Someone is all-in: they can't fold, so the raise can only push the others out.
+        const iso = o.isolation;
+        const all = allInNames.length > 1;
+        const them = others.length > 1 ? `${listNames(others)} all fold` : `${others[0]} folds`;
+        return `${listNames(allInNames)} ${all ? "are" : "is"} all-in and can't fold, so ${verb.toLowerCase()} ${n0(X)} can only push ${listNames(others, "or")} out. ` +
+          `If ${them} (${chance(iso.foldChance)}), you'd win ${chance(iso.equityAlone)} against ${listNames(allInNames)} alone. ` +
+          `If not, you'd win ${chance(called)}.`;
+      }
       if (called < 0.5) {
         const both = live === 2 ? " (both of them have to fold)" : live > 2 ? ` (all ${live} of them have to fold)` : "";
         return `${verb} ${n0(X)} to win ${n0(c.pot)} needs them to fold ${times(breakEven)}${both}. They'd fold ${chance(folds)}, and when they call you'd only win ${chance(called)}.`;
@@ -516,6 +554,11 @@ function sizingCoaching(t: Thought, mine: OptionEval, best: OptionEval): { maths
  * strong but folds more often than their bet suggests.
  */
 function aggressionTip(t: Thought, feel: Feel, didIt: boolean): string {
+  // Someone is all-in: the raise is about getting everyone else out of the way.
+  if (t.reads.some((r) => r.allIn) && t.reads.some((r) => !r.allIn))
+    return didIt
+      ? "When someone is all-in, a raise can push the other players out, so you play the all-in player alone with a good hand."
+      : "When someone is all-in, a raise would have pushed the other players out, leaving you against the all-in player alone.";
   const draw = /draw/i.test(t.myHand) && t.street !== "river";
   if (draw)
     return didIt

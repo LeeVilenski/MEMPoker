@@ -75,16 +75,18 @@ function verdictFor(lossBB: number): Verdict {
   return "mistake";
 }
 
+/** Each opponent's own range: they act differently, so one read can't stand for all. */
 function readText(t: Thought): string {
-  const r = t.reads[0];
-  if (!r) return "";
-  const top = r.breakdown
-    .filter((b) => b.share >= 0.15)
-    .slice(0, 3)
-    .map((b) => `${pct(b.share)} ${b.label}`)
-    .join(", ");
-  const others = t.reads.length > 1 ? ` (and ${t.reads.length - 1} other player${t.reads.length > 2 ? "s" : ""})` : "";
-  return `${r.name}'s range${others} looked like ${top}.`;
+  return t.reads
+    .map((r) => {
+      const top = r.breakdown
+        .filter((b) => b.share >= 0.15)
+        .slice(0, 3)
+        .map((b) => `${pct(b.share)} ${b.label}`)
+        .join(", ");
+      return `${r.name}'s range${r.allIn ? " (all-in)" : ""} looked like ${top}.`;
+    })
+    .join(" ");
 }
 
 function pushReview(t: Thought, took: PlayerAction, logIndex: number, allIn: boolean): DecisionReview {
@@ -188,8 +190,13 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
   const verdict = mine === best ? "good" : verdictFor(loss / bb);
   const eq = t.equity ?? 0;
   const lines: string[] = [readText(t)];
-  lines.push(`With ${t.myCards} (${t.myHand}) you had about ${pct(eq)} equity.`);
-  if (t.potOdds !== undefined) {
+  lines.push(`With ${t.myCards} (${t.myHand}) you had about ${pct(eq)} equity against everyone.`);
+  if (t.pots && t.pots.length > 1)
+    lines.push(
+      `With side pots: ${t.pots.map((p) => `${p.label.toLowerCase()} ${p.amount} vs ${p.against.join(" and ")}: ${pct(p.equity)}`).join("; ")}.`,
+    );
+  // With side pots the single pot-odds number doesn't apply; the per-pot line above replaces it.
+  if (t.potOdds !== undefined && !(t.pots && t.pots.length > 1)) {
     if ((t.riskFactor ?? 1) > 1.05 && t.requiredEquity !== undefined)
       lines.push(
         `Pot odds alone say ${pct(t.potOdds)}, but with tournament pressure (bubble factor ${(t.riskFactor ?? 1).toFixed(2)}) you needed about ${pct(t.requiredEquity)}: losing chips here costs more prize equity than winning them gains.`,
@@ -200,7 +207,9 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
   const isAggro = (o: OptionEval) => o.action.type === "bet" || o.action.type === "raise";
   // A bet is for value when you're usually ahead now or when called; otherwise it's a (semi-)bluff.
   const why = (o: OptionEval) =>
-    isAggro(o)
+    isAggro(o) && o.isolation
+      ? `to push out everyone who isn't all-in: they all fold about ${pct(o.isolation.foldChance)} of the time, leaving you ${pct(o.isolation.equityAlone)} against the all-in player`
+      : isAggro(o)
       ? (o.equityWhenCalled ?? 0) >= 0.5 || eq >= 0.55
         ? `for value: you're ahead ${pct(o.equityWhenCalled ?? 0)} of the time when called`
         : `as a bluff/semi-bluff: they fold about ${pct(o.foldEquity ?? 0)} of the time`
