@@ -1200,3 +1200,24 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
     overflow: visible;
   }
 }
+
+
+/* Desktop: use the document as the single vertical scroll container.
+   The viewport-sized wrap + independently scrolling tab panel created two scrollbars. */
+@media (min-width: 701px) {
+  .wrap:has(.game-bottom-nav) {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    padding-bottom: 82px;
+  }
+  .game-tab-panel {
+    flex: 0 0 auto;
+    min-height: 0;
+    overflow: visible;
+    overscroll-behavior: auto;
+  }
+  .game-tab-panel.play-panel {
+    overflow: visible;
+  }
+}
