@@ -90,6 +90,7 @@ function ownPairRank(a: number, b: number, board: number[]): number {
 }
 
 const RANK_PLURAL = ["Twos", "Threes", "Fours", "Fives", "Sixes", "Sevens", "Eights", "Nines", "Tens", "Jacks", "Queens", "Kings", "Aces"];
+const RANK_NAME = ["Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Jack", "Queen", "King", "Ace"];
 
 export function strengthTable(board: number[]): StrengthTable {
   if (board.length === 0) return cache.get("") ?? (cache.set("", preflopTable()), cache.get("")!);
@@ -199,7 +200,16 @@ export function describeHolding(hole: number[], board: number[]): string {
   } else if (b === Bucket.Monster || b === Bucket.TopPair || b === Bucket.WeakPair) {
     text = evaluate([...hole, ...board].map(intToCard)).description;
   }
-  else if (cat >= 1) text = "board pair only";
+  else if (cat >= 1) {
+    // Only the board's pair: say so, and name your high card when it plays.
+    const high = Math.max(hole[0] % 13, hole[1] % 13);
+    const counts = new Array(13).fill(0);
+    for (const c of board) counts[c % 13]++;
+    const boardPair = counts.findIndex((n) => n === 2);
+    text = cat === 1 && boardPair >= 0 && high > Math.max(...board.map((c) => c % 13))
+      ? `${RANK_NAME[high]} high, with the board's ${RANK_PLURAL[boardPair]}`
+      : "board pair only";
+  }
   else text = "no pair";
 
   if (board.length < 5 && cat < 4) {

@@ -138,7 +138,7 @@ function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean }
 
 /** "pair of nines" → "a pair of nines"; "no pair" and "two pair" stay as they are. */
 function withArticle(text: string): string {
-  if (/^(no |two |three |four |a |an )/.test(text)) return text;
+  if (/^(no |two |three |four |a |an |\w+ high\b)/.test(text)) return text;
   return /^[aeiou]/.test(text) ? `an ${text}` : `a ${text}`;
 }
 
@@ -482,7 +482,7 @@ export function plainCoaching(
   } else if (bluffBet && hasMadeHand(t.myHand) && verdict !== "good" && !aggressive(bestType)) {
     tip = `A ${tookType === "raise" ? "raise" : "bet"} for value only pays when worse hands call. Against this betting, most of the hands that call beat you.${bestType === "fold" ? " Here even a call costs too much, so fold." : bestType === "call" ? " Just call." : " Just check."}`;
   } else if (bluffBet && t.street === "river" && verdict !== "good" && !aggressive(bestType)) {
-    tip = "On the river there are no cards to come, so a bet can't be a semi-bluff. It only works if they fold, so make sure they will.";
+    tip = riverBluffTip(t, myOpt!) ?? "On the river there are no cards to come, so a bet can't be a semi-bluff. It only works if they fold, so make sure they will.";
   }
 
   let maths = mathsLine(t, tookLabel, best, ctx);
@@ -585,8 +585,15 @@ function mathsLine(t: Thought, tookLabel: string, best: string, ctx: PlanContext
         return `${verb} ${n0(X)}: they'd fold ${chance(folds)}, and when they call ${winWhenCalled}. The hands that call ${type === "raise" ? "a raise" : "a bet"} here mostly beat ${handShort(t.myHand).toLowerCase()}.`;
       }
       if (called < 0.5) {
+        const each = (o.foldBy ?? []).map((f, j) => ({ f, name: t.reads[j]?.name })).filter((x) => x.name && x.f > 0);
+        if (live >= 2 && each.length >= 2) {
+          // Bluffing several players: each may fold often, but all of them have to.
+          const perPlayer = listNames(each.map((x) => `${x.name} would fold ${times(x.f)}`));
+          const allOf = each.length === 2 ? "both" : `all ${each.length}`;
+          return `${verb} ${n0(X)} to win ${n0(c.pot)} needs them to fold ${times(breakEven)}. ${cap(perPlayer)}, but ${allOf} of them have to fold, and that happens only ${times(folds)}. When someone calls, ${winWhenCalled}.`;
+        }
         const both = live === 2 ? " (both of them have to fold)" : live > 2 ? ` (all ${live} of them have to fold)` : "";
-        return `${verb} ${n0(X)} to win ${n0(c.pot)} needs them to fold ${times(breakEven)}${both}. They'd fold ${chance(folds)}, and when they call you'd only win ${chance(called)}.`;
+        return `${verb} ${n0(X)} to win ${n0(c.pot)} needs them to fold ${times(breakEven)}${both}. They'd fold ${chance(folds)}, and when they call ${winWhenCalled}.`;
       }
       return `${verb} ${n0(X)}: they'd fold ${chance(folds)}, and when they call you'd win ${chance(called)}${mine ? "" : ", so they pay you more often than not"}.`;
     }
@@ -637,6 +644,36 @@ function potShare(x: number, pot: number): string {
  * better one wins. A bet for value is about how much the hands that call pay
  * you; a bluff is about how often they fold for the price.
  */
+/**
+ * A river bluff that didn't pay: say why "they look weak" wasn't enough.
+ * Checks rule out big hands, not every hand; a big bet gives a weak pair a
+ * good price; several players all have to fold; and an all-in that's
+ * covered risks your whole stack.
+ */
+function riverBluffTip(t: Thought, o: OptionEval): string | undefined {
+  const c = t.context;
+  if (!c || (o.action.type !== "bet" && o.action.type !== "raise")) return undefined;
+  const X = o.action.to - c.heroCommittedStreet;
+  const live = t.reads.filter((r) => !r.allIn && r.steps.length);
+  const allChecked = live.length > 0 && live.every((r) => /^Check/i.test(r.steps.at(-1)?.text ?? ""));
+  const parts: string[] = [];
+  if (allChecked) {
+    const callNeed = X / (c.pot + 2 * X);
+    parts.push(
+      `${live.length > 1 ? "Their checks" : "A check"} said no big hand, not no hand: weak pairs and hands checked to keep the pot small still call. ` +
+        `Calling ${n0(X)} to win ${n0(c.pot + X)} only needs them to be right ${times(callNeed)}.`,
+    );
+  }
+  if (live.length > 1) parts.push(live.length === 2 ? "A bluff into two players needs both of them to fold." : `A bluff into ${live.length} players needs every one of them to fold.`);
+  const allIn = c.heroStack !== undefined && X >= c.heroStack;
+  if (allIn && (c.biggestOpponent ?? 0) >= c.heroStack! + c.heroCommittedStreet) {
+    parts.push((t.riskFactor ?? 1) > 1 ? "And with your whole stack in, one call knocks you out of the tournament." : "And with your whole stack in, one call costs you all of it.");
+  }
+  if (!parts.length) return undefined;
+  if ((t.equity ?? 0) > 0.05) parts.push("Checking still wins when they've missed too.");
+  return parts.join(" ");
+}
+
 /**
  * Betting a showdown hand is "turning it into a bluff" only when a call
  * usually means you're beaten; above this, it's a thin value bet.

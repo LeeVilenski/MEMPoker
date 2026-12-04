@@ -126,7 +126,7 @@ export interface Thought {
    */
   pots?: { label: string; amount: number; against: string[]; equity: number }[];
   /** Snapshot of the decision spot, used to explain the actual price and board. */
-  context?: { pot: number; callAmount: number; heroPosition: string; heroCommittedStreet: number; board: string[]; seats?: number; /** Chips you have left behind. */ heroStack?: number };
+  context?: { pot: number; callAmount: number; heroPosition: string; heroCommittedStreet: number; board: string[]; seats?: number; /** Chips you have left behind. */ heroStack?: number; /** Biggest stack (with this street's bets) among opponents still in. */ biggestOpponent?: number };
   chosen: string;
   summary: string;
   /** The same reasoning in plain English. */
@@ -794,7 +794,7 @@ export function createRangeBot(
         pots: potShares,
         riskFactor: BF,
         requiredEquity: legal.canCall ? (toCall * BF) / (pot + toCall * BF) : undefined,
-        context: { pot, callAmount: toCall, heroPosition: me.position, heroCommittedStreet: me.committedStreet, board: view.board.map(prettyCard), seats: view.players.length, heroStack: me.stack },
+        context: { pot, callAmount: toCall, heroPosition: me.position, heroCommittedStreet: me.committedStreet, board: view.board.map(prettyCard), seats: view.players.length, heroStack: me.stack, biggestOpponent: Math.max(0, ...reads.map((r) => { const p = view.players.find((x) => x.id === r.playerId); return p ? p.stack + p.committedStreet : 0; })) },
         options,
         chosen: pick.label,
         summary: "",

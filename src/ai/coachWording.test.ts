@@ -78,3 +78,24 @@ describe("top two pair on a paired board, multiway and short-stacked", () => {
     expect(d.coaching!.maths).toMatch(/commits you anyway/);
   });
 });
+
+describe("an all-in river bluff into two players who checked", () => {
+  // Hand 27: A♠3♠ in the small blind; checked to the river on 7-J-T-K-T, then all-in.
+  it("explains why their checks weren't enough, with each player's folds", () => {
+    const P = (id: string, stack: number) => ({ id, name: id === "me" ? "You" : id, stack, isHuman: id === "me" });
+    const players = [P("Joy", 41750), P("Chloe", 39150), P("Ned", 15300), P("me", 5550), P("Rae", 51550), P("Olu", 62900), P("Grace", 23800)];
+    let s: HandState = startHand(
+      { matchSeed: "h27", handNumber: 27, smallBlind: 200, bigBlind: 400, ante: 400, buttonIndex: 2, players },
+      { deck: riggedDeck(["As 3s", "9h 4c", "8c 2d", "6d 2h", "5c 2c", "Qd 4d", "Qh 6h"], "7s Jh Td Ks Tc") },
+    );
+    const K: PlayerAction = { type: "check" };
+    s = play(s, F, F, F, F, R(1000), C, C, K, K, K, K, K, K, B(4550), F, F);
+    const d = reviewHand(s, "me").decisions.at(-1)!;
+    expect(d.best).toBe("Check");
+    expect(d.coaching!.you).toMatch(/ace high, with the board's tens/);
+    expect(d.coaching!.maths).toMatch(/Ned would fold .* and Rae would fold .*, but both of them have to fold, and that happens only/);
+    expect(d.coaching!.tip).toMatch(/no big hand, not no hand/);
+    expect(d.coaching!.tip).toMatch(/both of them to fold/);
+    expect(d.coaching!.tip).toMatch(/whole stack/);
+  });
+});
