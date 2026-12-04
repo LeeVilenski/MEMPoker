@@ -139,3 +139,46 @@ export function download(filename: string, content: string, type: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/**
+ * One hand with its coaching, as readable text: the action, each coach card,
+ * and the coach's detailed working, ready to paste somewhere to ask about it.
+ */
+export function exportHandText(h: HandState, heroId: string, review?: HandReview, title?: string): string {
+  const me = h.players.find((p) => p.id === heroId)!;
+  const net = h.result?.net[heroId] ?? 0;
+  const coachAt = new Map(review?.decisions.map((d) => [d.logIndex, d]) ?? []);
+  const out: string[] = [];
+  out.push(`MEMPoker · ${title ? `${title} · ` : ""}Hand #${h.config.handNumber}`);
+  out.push("No-Limit Hold'em. The coach judges each of my decisions using only what I could see at the time.");
+  out.push("");
+  out.push(`Blinds: ${h.config.smallBlind}/${h.config.bigBlind}${h.config.ante ? ` · ante ${h.config.ante}` : ""}`);
+  out.push(`Seats: ${h.players.map((p) => `${p.id === heroId ? "Me" : p.name} (${p.position}) ${p.startingStack.toLocaleString()}`).join(" · ")}`);
+  out.push(`My cards: ${me.holeCards.map(prettyCard).join(" ")} (I am ${me.position})`);
+  if (h.board.length) out.push(`Board: ${h.board.map(prettyCard).join(" ")}`);
+  out.push(`Result for me: ${net >= 0 ? "+" : ""}${net.toLocaleString()}`);
+  out.push("");
+  out.push("--- The hand ---");
+  h.log.forEach((e, i) => {
+    out.push(`${e.kind === "street" ? "" : "  "}${describeEntry(e, h)}`);
+    const d = coachAt.get(i);
+    if (!d) return;
+    const c = d.coaching;
+    out.push(`      COACH: ${VERDICT_LABELS[d.verdict]}${d.verdict === "good" ? "" : ` (better: ${d.best})`}`);
+    if (c) {
+      out.push(`      ${c.headline}`);
+      out.push(`      The table: ${c.table}`);
+      out.push(`      My hand: ${c.you}`);
+      if (c.maths) out.push(`      The maths: ${c.maths}`);
+      out.push(`      Next time: ${c.tip}`);
+    }
+    out.push(`      Coach's detailed working: ${d.note}`);
+    out.push("");
+  });
+  if (review) {
+    out.push("--- Coach summary ---");
+    out.push(review.plainSummary ?? review.summary);
+  }
+  out.push("");
+  return out.join("\n");
+}

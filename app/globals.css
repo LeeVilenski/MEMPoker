@@ -959,3 +959,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
   .pname-last { display: none; }
   .pname-initial { display: inline; }
 }
+.cc-maths dd { color: #cfe3d6; font-variant-numeric: tabular-nums; }
+.hand-export { display:inline-flex; gap:6px; flex-wrap:wrap; }
+.coaching-hand-actions { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+.viewer-head-right { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; }

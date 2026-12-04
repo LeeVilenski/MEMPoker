@@ -11,6 +11,7 @@ import { useSession } from "@/game/useSession";
 import { download, exportJson, exportText } from "@/lib/export";
 import { Controls } from "./Controls";
 import { CoachCard } from "./CoachCard";
+import { HandExport } from "./HandExport";
 import { keyDecision } from "@/ai/coach";
 import { HandLog } from "./HandLog";
 import { ReviewViewer } from "./ReviewViewer";
@@ -276,7 +277,10 @@ export default function Game() {
                           ) : null}
                         </>
                       ) : <p className="muted">The coach is preparing its review for this hand…</p>}
-                      <button className="small" onClick={() => setViewing(h.config.handNumber)}>Open full hand review →</button>
+                      <div className="coaching-hand-actions">
+                        <button className="small" onClick={() => setViewing(h.config.handNumber)}>Open full hand review →</button>
+                        <HandExport hand={h} heroId={HERO_ID} review={r} title={t?.config.name} />
+                      </div>
                     </div>
                   </details>
                 );

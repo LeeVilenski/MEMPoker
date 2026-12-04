@@ -14,7 +14,7 @@ export type PlainVerdict = "good" | "close" | "small-mistake" | "mistake";
 /** What the coach knows about the plan a decision belonged to. */
 export interface PlanContext {
   plan?: "trap" | "set-up-check-raise" | "check-raise";
-  followUp?: "they-bet" | "they-checked";
+  followUp?: "they-bet" | "they-checked" | "they-folded" | "they-called";
   /** The opponent the plan was aimed at. */
   opponent?: string;
 }
@@ -28,6 +28,8 @@ export interface PlainCoaching {
   you: string;
   /** One thing to remember next time. */
   tip: string;
+  /** The numbers behind the verdict, in plain words (e.g. "risks 2,700 to win 3,600…"). */
+  maths?: string;
 }
 
 type Feel = "monster" | "strong" | "unsure" | "chasing" | "weak";
@@ -56,7 +58,7 @@ function describeMove(text: string): { verb: "bet" | "raise" | "call" | "check" 
   const potShare = Number(text.match(/\((\d+)% pot/)?.[1] ?? NaN);
   const big = allIn || potShare >= 70;
   const small = potShare <= 35;
-  const street = text.match(/on the (\w+)/)?.[1];
+  const street = text.match(/on the (\w+)/)?.[1] ?? text.match(/^Checked the (flop|turn|river)/)?.[1];
   const when = street ? ` on the ${street}` : "";
   if (allIn) return { verb: "allin", big, small: false, phrase: `went all-in${when}` };
   if (/^bet/i.test(text)) return { verb: "bet", big, small, phrase: `${big ? "bet big" : small ? "made a small bet" : "bet"}${when}` };
@@ -101,7 +103,24 @@ function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean }
     default:
       line = `${read.name} hasn't shown much yet, so it's hard to tell how they feel.`;
   }
-  return { line: line + others, feel, smallBet: !earlier && move.verb === "bet" && !move.big };
+  const rest = t.reads.filter((x) => x !== read && x.steps.length);
+  if (rest.length) {
+    const more = rest.slice(0, 2).map((x) => `${x.name} ${describeMove(x.steps.at(-1)!.text).phrase}.`).join(" ");
+    const n = rest.length + 1;
+    line += ` ${more} With ${n} players still in, at least one of them often has something decent.`;
+  } else if (t.reads.length > 1) {
+    line += others;
+  }
+  // The feeling the reader was told, so the tip never contradicts it.
+  const shown: Feel =
+    move.verb === "raise" || move.verb === "allin" || (move.verb === "bet" && move.big)
+      ? feel === "weak" ? "weak" : feel === "monster" ? "monster" : "strong"
+      : move.verb === "check"
+        ? feel === "monster" || feel === "strong" ? "unsure" : feel
+        : move.verb === "bet"
+          ? feel === "monster" ? "strong" : feel
+          : feel;
+  return { line, feel: shown, smallBet: !earlier && move.verb === "bet" && !move.big };
 }
 
 /** "pair of nines" → "a pair of nines"; "no pair" and "two pair" stay as they are. */
@@ -132,6 +151,8 @@ function headlineFor(verdict: PlainVerdict, took: string, best: string): string 
   const tookType = typeOf(took);
   const bestType = typeOf(best);
   if (verdict === "good") return `Good ${tookType === "all-in" ? "all-in" : tookType === "check" ? "check" : tookType === "call" ? "call" : tookType === "fold" ? "fold" : tookType}.`;
+  if (verdict === "close" && (took === best || (tookType === bestType && !/\d/.test(best)))) return `Close call: this hand is borderline here, but ${tookType === "raise" ? "raising" : tookType === "fold" ? "folding" : tookType === "call" ? "calling" : tookType === "check" ? "checking" : "it"} is fine.`;
+  if (verdict === "close" && tookType === bestType) return `Close call: ${best.replace(/^Raise to/, "raising to").replace(/^Bet/, "betting")} was a touch better.`;
   if (verdict === "close") return `Close call: ${SHOULD[bestType] ? `you could have ${SHOULD[bestType]}` : best} instead.`;
   if (tookType === bestType) return `Right idea, wrong size: ${best} was better.`;
   return `You should have ${SHOULD[bestType] ?? best.toLowerCase()}.`;
@@ -143,7 +164,7 @@ function chartCoaching(t: Thought, took: PlayerAction, verdict: PlainVerdict, to
   const hand = handName(t.myHand);
   const inRange = chart.strength >= 1 - chart.width;
   const pos = chart.position;
-  const early = pos.startsWith("UTG") || pos === "LJ" || pos === "HJ";
+  const early = pos.startsWith("UTG");
   const late = pos === "BTN" || pos === "CO";
   const blinds = pos === "SB" || pos === "BB";
 
@@ -164,15 +185,19 @@ function chartCoaching(t: Thought, took: PlayerAction, verdict: PlainVerdict, to
 
   const you = `You had ${hand}. ${inRange ? "That's good enough to play from your seat." : "That's not good enough to play from your seat."}`;
 
+  // Tips follow what was right: your action if it was good, otherwise the better one.
+  const right = verdict === "good" ? typeOf(tookLabel) : typeOf(best);
   let tip: string;
   if (chart.mode === "push") {
     tip = took.type === "raise" && !wasAllIn
       ? "When you're short on chips, go all-in or fold. Small raises just leave you stuck."
-      : inRange ? "Short stack + decent hand = go all-in before the blinds eat you." : "Short stack + weak hand = fold and wait for a better one.";
-  } else if (took.type === "call" && !verdictIsGood(verdict)) {
+      : right === "fold" ? "Short stack + weak hand = fold and wait for a better one." : "Short stack + decent hand = go all-in before the blinds eat you.";
+  } else if (right === "check") {
+    tip = "Nobody raised, so you see the flop for free. No need to raise a so-so hand.";
+  } else if (took.type === "call" && right === "raise") {
     tip = "If a hand is worth playing, raise it. Just calling lets everyone in cheaply.";
-  } else if (inRange) {
-    tip = early ? "Early seat? Play your strong hands and raise them." : "Good hand, nobody raised yet: raise and take control.";
+  } else if (right === "raise" || right === "all-in") {
+    tip = early ? "Early seat? Play your strong hands and raise them." : blinds && took.type !== "fold" ? "A strong hand in the blinds is worth a raise, even after others just called." : "Good hand, nobody raised yet: raise and take control.";
   } else {
     tip = early ? "Early seat? Only play your best hands. Folding is fine." : "Weak hand? Folding costs you nothing. Wait for a better spot.";
   }
@@ -180,9 +205,6 @@ function chartCoaching(t: Thought, took: PlayerAction, verdict: PlainVerdict, to
   return { headline: headlineFor(verdict, tookLabel, best), table, you, tip };
 }
 
-function verdictIsGood(v: PlainVerdict) {
-  return v === "good" || v === "close";
-}
 
 /** Plain coaching for one of your decisions. */
 export function plainCoaching(
@@ -196,7 +218,7 @@ export function plainCoaching(
 ): PlainCoaching {
   if (t.kind === "chart" && t.chart) return chartCoaching(t, took, verdict, tookLabel, best, wasAllIn);
   const planned = planCoaching(t, verdict, tookLabel, best, ctx);
-  if (planned) return planned;
+  if (planned) return { ...planned, maths: mathsLine(t, tookLabel, best, ctx) };
 
   const { line: table, feel, smallBet } = tableLine(t);
   const eq = t.equity ?? 0;
@@ -220,7 +242,7 @@ export function plainCoaching(
     else if (tookType === "call") tip = "Calling is fine when the price is cheap and you have a fair shot.";
     else if (tookType === "check") tip = "No need to bet just to bet. Checking keeps the pot small when you're unsure.";
     else if (valueBet) tip = "When you're probably ahead, bet. Their worse hands will pay you.";
-    else tip = "When they look weak, a bet can make them give up. Just don't overdo it.";
+    else tip = aggressionTip(t, feel, true);
   } else if (bestType === "fold") {
     tip = smallBet && tookType === "call"
       ? "Even a small bet is too much to call when you can't beat much. Fold and save your chips."
@@ -236,19 +258,120 @@ export function plainCoaching(
   } else if (aggressive(bestType) && aggressive(tookType)) {
     tip = "Betting was right; the size matters too. Pick a size that the hands you want can still call.";
   } else if (aggressive(bestType)) {
-    tip = valueBet
-      ? "You were probably ahead. Bet and make them pay to keep playing."
-      : "They looked weak. A bet would often have made them give up.";
+    tip = valueBet ? "You were probably ahead. Bet and make them pay to keep playing." : aggressionTip(t, feel, false);
   } else {
     tip = "Think about what they likely have before you act.";
   }
+  const bluffBet = myOpt && (myOpt.action.type === "bet" || myOpt.action.type === "raise") && (myOpt.equityWhenCalled ?? 0) < 0.5;
+  const showdownBet =
+    bluffBet && !aggressive(bestType) && eq >= 0.35 && (myOpt!.equityWhenCalled ?? 0) < Math.min(0.5, eq - 0.12);
+  if (showdownBet && verdict !== "good") {
+    tip = "A medium hand like this wins by getting to a showdown cheaply. Check, and only call if the price is right.";
+  } else if (bluffBet && t.street === "river" && verdict !== "good" && !aggressive(bestType)) {
+    tip = "On the river there are no cards to come, so a bet can't be a semi-bluff. It only works if they fold, so make sure they will.";
+  }
 
-  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip };
+  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, maths: mathsLine(t, tookLabel, best, ctx) };
+}
+
+const n0 = (x: number) => Math.round(x).toLocaleString("en-GB");
+
+/** "about 3 times in 7": finer than chance() for break-even points. */
+function times(p: number): string {
+  if (p <= 0.02) return "almost never";
+  if (p >= 0.97) return "almost every time";
+  for (const d of [2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    const k = Math.round(p * d);
+    if (k > 0 && k < d && Math.abs(k / d - p) < 0.025) return k === 1 ? `about 1 time in ${d}` : `about ${k} times in ${d}`;
+  }
+  return chance(p);
+}
+
+/**
+ * The numbers behind the verdict in plain words: what a call costs and what
+ * it needs, or what a bet risks, what it needs, and how often it gets that.
+ */
+function mathsLine(t: Thought, tookLabel: string, best: string, ctx: PlanContext): string | undefined {
+  const c = t.context;
+  if (!c) return undefined;
+  const live = t.reads.filter((r) => r.steps.length).length || t.reads.length;
+  const against = live > 1 ? `against the hands those ${live} players are likely to have` : `against the hands ${t.reads[0]?.name ?? "they"} is likely to have`.replace("they is", "they are");
+  const eq = t.equity ?? 0;
+  const parts: string[] = [];
+  const optLine = (label: string, mine: boolean): string | undefined => {
+    const o = t.options.find((x) => x.label === label);
+    if (!o) return undefined;
+    const type = o.action.type;
+    if (type === "call") {
+      const need = t.requiredEquity ?? t.potOdds ?? 0;
+      return `Calling ${n0(c.callAmount)} to win ${n0(c.pot)} needs you to win ${times(need)}. You'd win ${chance(eq)} ${against}.`;
+    }
+    if (type === "check") {
+      return `Checking costs nothing, and you'd win ${chance(eq)} at a showdown${t.street === "river" ? "" : " if nobody bets"}.`;
+    }
+    if (type === "bet" || type === "raise") {
+      const X = o.action.to - c.heroCommittedStreet;
+      const breakEven = X / (c.pot + X);
+      const folds = o.foldEquity ?? 0;
+      const called = o.equityWhenCalled ?? 0;
+      const verb = type === "bet" ? "Betting" : "Raising";
+      if (called < 0.5) {
+        const both = live === 2 ? " (both of them have to fold)" : live > 2 ? ` (all ${live} of them have to fold)` : "";
+        return `${verb} ${n0(X)} to win ${n0(c.pot)} needs them to fold ${times(breakEven)}${both}. They'd fold ${chance(folds)}, and when they call you'd only win ${chance(called)}.`;
+      }
+      return `${verb} ${n0(X)}: they'd fold ${chance(folds)}, and when they call you'd win ${chance(called)}${mine ? "" : ", so they pay you more often than not"}.`;
+    }
+    if (type === "fold") return undefined;
+    return undefined;
+  };
+  const mine = optLine(tookLabel, true);
+  if (mine) parts.push(mine);
+  const myOptEarly = t.options.find((x) => x.label === tookLabel);
+  const isShowdownHand =
+    !!myOptEarly && (myOptEarly.action.type === "bet" || myOptEarly.action.type === "raise") && !["bet", "raise", "all-in"].includes(typeOf(best)) &&
+    eq >= 0.35 && (myOptEarly.equityWhenCalled ?? 0) < Math.min(0.5, eq - 0.12);
+  if (best !== tookLabel && typeOf(best) !== typeOf(tookLabel) && !(isShowdownHand && typeOf(best) === "check")) {
+    const alt = optLine(best, false);
+    if (alt) parts.push(alt);
+  }
+  const myOpt = t.options.find((x) => x.label === tookLabel);
+  // A hand that wins often at showdown but rarely when called: betting turns it into a bluff.
+  if (isShowdownHand) {
+    const hand = withArticle(plainHolding(t.myHand));
+    parts.unshift(
+      `${cap(hand)} wins ${chance(eq)} if you just show it down. Betting turns it into a bluff: the weaker hands you beat fold, and only better hands call.`,
+    );
+  }
+  const bluffed = myOpt && (myOpt.action.type === "bet" || myOpt.action.type === "raise") && (myOpt.equityWhenCalled ?? 0) < 0.5;
+  if (bluffed && ctx.followUp === "they-folded" && best !== tookLabel) {
+    parts.push("It worked this time, but over many hands it costs chips.");
+  }
+  // A good check's numbers would only repeat the "your hand" line.
+  if (parts.length === 1 && typeOf(tookLabel) === "check" && typeOf(best) === "check") return undefined;
+  return parts.length ? parts.join(" ") : undefined;
+}
+
+/**
+ * Why betting or raising without the best hand works, matching what the table
+ * line said: a draw (semi-bluff), a weak-looking opponent, or one who looks
+ * strong but folds more often than their bet suggests.
+ */
+function aggressionTip(t: Thought, feel: Feel, didIt: boolean): string {
+  const draw = /draw/i.test(t.myHand) && t.street !== "river";
+  if (draw)
+    return didIt
+      ? "Good semi-bluff: with a draw, a bet wins two ways. They may fold now, and if they call you can still hit."
+      : "With a good draw, raising wins two ways: they may fold now, and if they call you can still hit your hand.";
+  if (feel === "weak" || feel === "unsure" || feel === "chasing")
+    return didIt ? "When they look weak, a bet can make them give up. Just don't overdo it." : "They looked unsure. A bet would often have made them give up.";
+  return didIt
+    ? "Even strong-looking players fold sometimes. This bet works because they give up often enough."
+    : "A strong-looking bet doesn't always mean a strong hand. A raise makes them prove it, and they'd give up often enough.";
 }
 
 /** The coaching as one paragraph, for places that can only show text. */
 export function coachingText(c: PlainCoaching): string {
-  return [c.headline, c.table, c.you, c.tip].map(cap).join(" ");
+  return [c.headline, c.table, c.you, c.maths, c.tip].filter(Boolean).map((x) => cap(x!)).join(" ");
 }
 
 /** How bet-happy the opponent is when checked to, in a few words. */

@@ -41,6 +41,12 @@ export function CoachCard({ d, showStreet = false, compact = false }: { d: Decis
             <dd>{c.you}</dd>
           </div>
         )}
+        {c.maths && (
+          <div className="cc-maths">
+            <dt><span aria-hidden="true">🧮</span> The maths</dt>
+            <dd>{c.maths}</dd>
+          </div>
+        )}
         <div className="cc-tip">
           <dt><span aria-hidden="true">💡</span> Next time</dt>
           <dd>{c.tip}</dd>

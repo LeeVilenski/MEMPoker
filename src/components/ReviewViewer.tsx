@@ -10,6 +10,7 @@ import type { SeatInfo } from "@/game/session";
 import { Table } from "./Table";
 import { CoachText, expandPokerTerms } from "./CoachText";
 import { CoachCard } from "./CoachCard";
+import { HandExport } from "./HandExport";
 
 type ActionEntry = Extract<LogEntry, { kind: "action" }>;
 
@@ -187,7 +188,10 @@ export function ReviewViewer({
     <div className="viewer review-workspace">
       <div className="viewer-head">
         <button className="small ghost" onClick={onClose}>← Back to table</button>
-        <span>Hand #{hand.config.handNumber}</span>
+        <span className="viewer-head-right">
+          <HandExport hand={hand} heroId={heroId} review={review} />
+          <span>Hand #{hand.config.handNumber}</span>
+        </span>
       </div>
 
       <nav className="review-nav" aria-label="Hand review sections">
