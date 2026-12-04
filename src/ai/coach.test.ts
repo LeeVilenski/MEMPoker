@@ -155,7 +155,9 @@ describe("traps and check-raises", () => {
     expect(["good", "close"]).toContain(check.verdict);
     expect(check.coaching!.headline).toMatch(/trap/i);
     expect(raise.coaching!.headline).toMatch(/check-raise/i);
-    expect(check.coaching!.table).toMatch(/Sam bet into you/);
+    expect(check.coaching!.table).toMatch(/Sam bets .* when checked to/);
+    // What happened next is reported as an outcome, not as the reason the check was right.
+    expect(check.coaching!.table).toMatch(/\(This time Sam did bet\.\)/);
   });
 
   it("credits trapping a player who bets a lot, more than one who rarely bets", () => {
@@ -167,7 +169,7 @@ describe("traps and check-raises", () => {
     expect(vsAggro.thought.trap!.betChance).toBeGreaterThan(vsCareful.thought.trap!.betChance);
     expect(vsAggro.evLoss).toBeLessThan(vsCareful.evLoss);
     expect(vsAggro.verdict).toBe("good");
-    expect(vsAggro.coaching!.table).toMatch(/checked too, so the trap won nothing/);
+    expect(vsAggro.coaching!.table).toMatch(/\(This time Sam checked behind\.\)/);
   });
 
   it("describes a bluff check-raise by how often they fold", () => {

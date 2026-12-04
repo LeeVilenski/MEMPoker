@@ -11,7 +11,7 @@ import { prettyCard } from "@/engine/cards";
 import { applyAction, publicView, startHand } from "@/engine/game";
 import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
 import type { OpponentModel } from "./likelihood";
-import { coachingText, plainCoaching, type PlainCoaching } from "./plainCoach";
+import { coachingText, isSuitedAce, plainCoaching, type PlainCoaching } from "./plainCoach";
 import { createRangeBot, SOLID_REG, type OptionEval, type Thought } from "./rangeBot";
 
 export type Verdict = "good" | "close" | "small-mistake" | "mistake";
@@ -38,9 +38,10 @@ export interface DecisionReview {
   coaching?: PlainCoaching;
   /**
    * A plan this decision was part of: a check with a strong hand hoping they
-   * bet ("trap"), the check before a check-raise, or the check-raise itself.
+   * bet ("trap"), the check before a check-raise, the check-raise itself, or
+   * the call after a trap check ("check-call").
    */
-  plan?: "trap" | "set-up-check-raise" | "check-raise";
+  plan?: "trap" | "set-up-check-raise" | "check-raise" | "check-call";
   /** After you checked: did the opponent bet into you or check behind? */
   followUp?: "they-bet" | "they-checked" | "they-folded" | "they-called";
   thought: Thought;
@@ -127,9 +128,17 @@ function pushReview(t: Thought, took: PlayerAction, logIndex: number, allIn: boo
   return { logIndex, street: "preflop", took: allIn ? "All-in" : labelTook(took), best, evLoss: 0, verdict, note, thought: t };
 }
 
+/** "top 15%"; near the edge of a range, one decimal so it doesn't read "15% is outside 15%". */
+function rankText(strength: number, width: number): string {
+  if (strength < 0.5) return `bottom ${Math.max(1, Math.round(strength * 100))}%`;
+  const top = (1 - strength) * 100;
+  const near = Math.abs(top - width * 100) < 1;
+  return `top ${near ? top.toFixed(1) : Math.max(1, Math.round(top))}%`;
+}
+
 function chartReview(t: Thought, took: PlayerAction, logIndex: number): DecisionReview {
   const { strength, width, position } = t.chart!;
-  const rank = strength >= 0.5 ? `top ${Math.max(1, Math.round((1 - strength) * 100))}%` : `bottom ${Math.max(1, Math.round(strength * 100))}%`;
+  const rank = rankText(strength, width);
   const hand = `${t.myCards} (${t.myHand}, ${rank})`;
   const inRange = strength >= 1 - width;
   const bigBlindOption = took.type === "check" || (position === "BB" && width <= 0.15);
@@ -145,9 +154,12 @@ function chartReview(t: Thought, took: PlayerAction, logIndex: number): Decision
     } else note = `Checking your option with ${hand} is fine.`;
   } else if (took.type === "raise") {
     if (inRange) note = `Standard open: from ${position} a solid range is about ${pct(width)} of hands, and ${hand} is in it.`;
-    else if (strength >= 1 - width * 1.25) {
+    else if (isSuitedAce(t.myHand) && strength >= 1 - width * 1.4) {
+      note = `Good open: ${hand} ranks just outside a ${pct(width)} range from ${position} on raw strength, but suited aces play better than that. The ace blocks AA and AK, it can make the nut flush, and raising from early on makes your range look strong, so your bets after the flop get more folds.`;
+    } else if (strength >= 1 - width * 1.25) {
       verdict = "close";
-      note = `${hand} is just outside a standard ${pct(width)} opening range from ${position}. Fine occasionally, but too many of these makes you easy to play against.`;
+      best = "Raise or fold";
+      note = `${hand} is on the edge of a standard ${pct(width)} opening range from ${position}. Raising and folding are about equal; just don't limp. Fine occasionally, but too many of these makes you easy to play against.`;
     } else {
       verdict = "small-mistake";
       best = "Fold";
@@ -160,7 +172,11 @@ function chartReview(t: Thought, took: PlayerAction, logIndex: number): Decision
       ? `Limping with ${hand} gives up the initiative. Raising wins the blinds often and builds a pot when you're ahead.`
       : `Limping with ${hand} is loose; folding is usually better from ${position}.`;
   } else {
-    if (!inRange) note = `Good fold: ${hand} is outside a ${pct(width)} opening range from ${position}.`;
+    if (!inRange && isSuitedAce(t.myHand) && strength >= 1 - width * 1.4) {
+      verdict = "close";
+      best = "Raise";
+      note = `${hand} is just outside a ${pct(width)} opening range from ${position} on raw strength, but suited aces are worth opening: the ace blocks AA and AK, the suit makes nut flushes, and an early raise makes your range look strong. Folding is OK, raising slightly better.`;
+    } else if (!inRange) note = `Good fold: ${hand} is outside a ${pct(width)} opening range from ${position}.`;
     else if (strength >= 1 - width * 0.8) {
       verdict = "small-mistake";
       best = "Raise";
@@ -206,6 +222,13 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
         : `as a bluff/semi-bluff: they fold about ${pct(o.foldEquity ?? 0)} of the time`
       : "";
 
+  if (t.image && (isAggro(mine) || isAggro(best))) {
+    const story = t.image.story.join(", ");
+    lines.push(`Your line so far (${story}) represents a range that beats theirs about ${pct(t.image.edge)} of the time on this board; their folds above allow for that.`);
+  }
+  if (t.barrelValue && mine.action.type === "call") {
+    lines.push(`Calling also keeps in the hands a raise would fold, some of which bet again next street (worth about ${(t.barrelValue / bb).toFixed(1)} BB, included).`);
+  }
   if (t.trap && mine.action.type === "check") {
     const reply = t.trap.bestReply === "check-raise" ? "check-raise" : t.trap.bestReply === "call" ? "call" : "fold";
     lines.push(`If you check, they bet about ${pct(t.trap.betChance)} of the time, and your best reply is to ${reply}.`);
@@ -253,7 +276,7 @@ export function reviewHand(
   riskFactor = 1,
 ): HandReview {
   const bb = hand.config.bigBlind;
-  const coach = createRangeBot(SOLID_REG, `coach-${hand.config.handNumber}`, () => models, { trapAware: true });
+  const coach = createRangeBot(SOLID_REG, `coach-${hand.config.handNumber}`, () => models, { trapAware: true, imageAware: true });
   let s = startHand(hand.config, { deck: hand.initialDeck });
   const decisions: DecisionReview[] = [];
   const pending: { d: DecisionReview; took: PlayerAction; allIn: boolean }[] = [];
@@ -340,6 +363,11 @@ function plainSummary(
     const bt = bestType(worst.best);
     const should = bt === "all-in" ? "go all-in" : VERB_SHOULD[bt] ?? bt;
     const lead = net < 0 ? "The key moment" : net > 0 ? "You won, but watch this" : "One thing to improve";
+    if (bt === tookType && (bt === "bet" || bt === "raise")) {
+      s = `${lead}: ${where} you ${VERB_DONE[bt]} the wrong amount. ${worst.best} was better than ${worst.took}.`;
+      if (reveal.length) s += ` ${reveal.join(" ")}`;
+      return s;
+    }
     s = `${lead}: ${where} you ${done}, but you should have ${should === "bet" ? "bet" : should === "check" ? "checked" : should === "fold" ? "folded" : should === "call" ? "called" : should === "raise" ? "raised" : "gone all-in"}.`;
   } else if (net < 0 && showdown) s = "You played this fine. They just had a better hand: that's luck, not a mistake.";
   else if (net < 0) s = "No mistakes. Folding when it isn't worth continuing is part of winning poker.";
@@ -383,6 +411,10 @@ function linkPlans(hand: HandState, heroId: string, decisions: DecisionReview[])
         if (d.thought.trap && (d.thought.equity ?? 0) >= 0.6) d.plan = "trap";
       } else if ((e.action === "bet" || e.action === "raise") && !lastCheck) {
         d.followUp = afterBet(log, i, heroId);
+        lastCheck = undefined;
+      } else if (e.action === "call" && lastCheck) {
+        // Checked, they bet, you called: a check-call with a strong hand is its own plan.
+        if (lastCheck.plan === "trap" || (d.thought.equity ?? 0) >= 0.6) d.plan = "check-call";
         lastCheck = undefined;
       } else if (e.action === "raise" && lastCheck) {
         d.followUp = afterBet(log, i, heroId);

@@ -88,7 +88,7 @@ describe("the maths line", () => {
     const text = exportHandText(h, "human", reviewHand(h, "human"), "WSOP Main Event");
     expect(text).toMatch(/^MEMPoker · WSOP Main Event · Hand #3/);
     expect(text).toMatch(/My cards: Q♠ 10♦/);
-    expect(text).toMatch(/COACH: Mistake \(better: Check\)/);
+    expect(text).toMatch(/COACH: (Small mistake|Mistake) \(better: Check\)/);
     expect(text).toMatch(/The maths: /);
     expect(text).toMatch(/Coach's detailed working: /);
   });

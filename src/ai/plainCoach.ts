@@ -15,7 +15,7 @@ export type PlainVerdict = "good" | "close" | "small-mistake" | "mistake";
 
 /** What the coach knows about the plan a decision belonged to. */
 export interface PlanContext {
-  plan?: "trap" | "set-up-check-raise" | "check-raise";
+  plan?: "trap" | "set-up-check-raise" | "check-raise" | "check-call";
   followUp?: "they-bet" | "they-checked" | "they-folded" | "they-called";
   /** The opponent the plan was aimed at. */
   opponent?: string;
@@ -32,6 +32,8 @@ export interface PlainCoaching {
   tip: string;
   /** The numbers behind the verdict, in plain words (e.g. "risks 2,700 to win 3,600…"). */
   maths?: string;
+  /** How your betting so far makes you look to the others, when it matters to this decision. */
+  image?: string;
   /** What the decision mostly came down to; shown first. Before the flop it's usually your cards. */
   focus?: "hand" | "table";
 }
@@ -137,6 +139,68 @@ function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/**
+ * Suited aces play better than their raw rank: the ace blocks AA and AK, they
+ * make the nut flush (the small ones make straights too), and raising them
+ * keeps your range looking strong, which makes later bluffs work.
+ */
+export function isSuitedAce(cls: string): boolean {
+  return /^A[2-9T]s$/.test(cls);
+}
+
+const RANK_VALUE: Record<string, number> = { A: 14, K: 13, Q: 12, J: 11, "10": 10, T: 10 };
+
+/**
+ * Lots of straight or flush draws possible (before the river)? Takes the
+ * board as shown, e.g. ["8♦", "5♠", "K♣", "7♥"].
+ */
+export function drawHeavyBoard(board: string[]): boolean {
+  if (board.length < 3 || board.length >= 5) return false;
+  const suits = new Map<string, number>();
+  const ranks = new Set<number>();
+  for (const c of board) {
+    const suit = c.slice(-1);
+    const r = c.slice(0, -1);
+    suits.set(suit, (suits.get(suit) ?? 0) + 1);
+    const v = RANK_VALUE[r] ?? Number(r);
+    ranks.add(v);
+    if (v === 14) ranks.add(1);
+  }
+  if ([...suits.values()].some((n) => n >= 2)) return true;
+  for (let lo = 1; lo <= 10; lo++) {
+    let n = 0;
+    for (let v = lo; v < lo + 5; v++) if (ranks.has(v)) n++;
+    if (n >= 3) return true;
+  }
+  return false;
+}
+
+/**
+ * How your betting so far makes you look, and what that does to them: a
+ * strong-looking line gets more folds, a weak-looking one gets called.
+ */
+export function imageLine(t: Thought): string | undefined {
+  const im = t.image;
+  if (!im || !im.story.length) return undefined;
+  const first = im.story[0];
+  const seat = first.match(/from (\S+)$/)?.[1] ?? "";
+  const early = /^UTG/.test(seat);
+  let pre: string;
+  if (/^Opened|^Raised over a limp/.test(first)) pre = `You raised first before the flop${early ? " from an early seat" : ""}`;
+  else if (/^\d-bet/.test(first)) pre = "You re-raised before the flop";
+  else if (/^Limped/.test(first)) pre = "You just called the big blind before the flop";
+  else if (/^Called/.test(first)) pre = "You called a raise before the flop";
+  else if (/^Checked the big blind/.test(first)) pre = "You checked your big blind";
+  else return undefined;
+  const later = im.story.slice(1);
+  const since = later.some((x) => /^Bet|^Raised/.test(x)) ? ", and you've bet since" : later.length ? ", and you've only checked or called since" : "";
+  if (im.edge >= 0.58)
+    return `${pre}${since}, so they'll put you on a strong hand. The hands you're representing beat theirs ${chance(im.edge)} on this board, so a bet from you is believable: they'll fold more than they would to a weaker-looking line.`;
+  if (im.edge <= 0.42)
+    return `${pre}${since}, so they don't put you on much. The hands you're representing beat theirs only ${chance(im.edge)}, so a bet from you is less believable: they'll call more and fold less.`;
+  return `${pre}${since}. What you're representing is about level with what they hold, so your story alone won't push them off a hand.`;
+}
+
 const SHOULD: Record<string, string> = {
   fold: "folded",
   check: "checked",
@@ -187,12 +251,22 @@ function chartCoaching(t: Thought, took: PlayerAction, verdict: PlainVerdict, to
     table = "About half the table still acts after you.";
   }
 
-  const you = `You had ${hand}. ${inRange ? "That's good enough to play from your seat." : "That's not good enough to play from your seat."}`;
+  const suitedAce = chart.mode !== "push" && isSuitedAce(t.myHand) && !inRange && chart.strength >= 1 - chart.width * 1.4;
+  const edge = chart.mode !== "push" && !inRange && chart.strength >= 1 - chart.width * 1.25;
+  const you = suitedAce
+    ? `You had ${hand}. On raw strength it's just outside the usual hands for your seat, but suited aces are worth raising: holding an ace makes it less likely anyone has aces or ace-king, and it can make the best possible flush.`
+    : edge
+      ? `You had ${hand}. It's right on the edge of the hands worth playing from your seat: raising and folding are about equal.`
+      : `You had ${hand}. ${inRange ? "That's good enough to play from your seat." : "That's not good enough to play from your seat."}`;
 
   // Tips follow what was right: your action if it was good, otherwise the better one.
   const right = verdict === "good" ? typeOf(tookLabel) : typeOf(best);
   let tip: string;
-  if (chart.mode === "push") {
+  if (suitedAce && took.type !== "call") {
+    tip = "Raising from an early seat makes you look strong. That makes your bets after the flop believable, even when you miss.";
+  } else if (edge && took.type === "raise" && verdict !== "good") {
+    tip = "Edge hands: raise some, fold some, but don't just call. Prefer the ones that play well after the flop, like suited aces and suited connectors.";
+  } else if (chart.mode === "push") {
     tip = took.type === "raise" && !wasAllIn
       ? "When you're short on chips, go all-in or fold. Small raises just leave you stuck."
       : right === "fold" ? "Short stack + weak hand = fold and wait for a better one." : "Short stack + decent hand = go all-in before the blinds eat you.";
@@ -206,7 +280,11 @@ function chartCoaching(t: Thought, took: PlayerAction, verdict: PlainVerdict, to
     tip = early ? "Early seat? Only play your best hands. Folding is fine." : "Weak hand? Folding costs you nothing. Wait for a better spot.";
   }
 
-  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, focus: "hand" };
+  const headline =
+    edge && !suitedAce && took.type === "raise" && verdict === "close"
+      ? "Close call: raising and folding are about equal with this hand here. Either is fine; just don't limp."
+      : headlineFor(verdict, tookLabel, best);
+  return { headline, table, you, tip, focus: "hand" };
 }
 
 
@@ -252,7 +330,7 @@ export function plainCoaching(
 ): PlainCoaching {
   if (t.kind === "chart" && t.chart) return chartCoaching(t, took, verdict, tookLabel, best, wasAllIn);
   const planned = planCoaching(t, verdict, tookLabel, best, ctx);
-  if (planned) return { ...planned, maths: mathsLine(t, tookLabel, best, ctx) };
+  if (planned) return { ...planned, image: planned.image ?? (ctx.plan === "check-raise" ? imageLine(t) : undefined), maths: planned.maths ?? mathsLine(t, tookLabel, best, ctx) };
 
   const { line: table, feel, smallBet } = tableLine(t);
   const eq = t.equity ?? 0;
@@ -333,7 +411,8 @@ export function plainCoaching(
     tip = "On the river there are no cards to come, so a bet can't be a semi-bluff. It only works if they fold, so make sure they will.";
   }
 
-  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, maths: mathsLine(t, tookLabel, best, ctx), focus: preflop ? "hand" : "table" };
+  const image = aggressive(tookType) || aggressive(bestType) ? imageLine(t) : undefined;
+  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, image, maths: mathsLine(t, tookLabel, best, ctx), focus: preflop ? "hand" : "table" };
 }
 
 const n0 = (x: number) => Math.round(x).toLocaleString("en-GB");
@@ -433,7 +512,7 @@ function aggressionTip(t: Thought, feel: Feel, didIt: boolean): string {
 
 /** The coaching as one paragraph, for places that can only show text. */
 export function coachingText(c: PlainCoaching): string {
-  return [c.headline, c.table, c.you, c.maths, c.tip].filter(Boolean).map((x) => cap(x!)).join(" ");
+  return [c.headline, c.table, c.image, c.you, c.maths, c.tip].filter(Boolean).map((x) => cap(x!)).join(" ");
 }
 
 /** How bet-happy the opponent is when checked to, in a few words. */
@@ -443,7 +522,14 @@ function betHabit(who: string, betChance: number): string {
   return `${who} is careful and only bets ${chance(betChance)} when checked to`;
 }
 
-/** Traps, check-raises and the checks that set them up. */
+/** What happened after your check, said as an outcome, not as the reason the check was right. */
+function outcome(ctx: PlanContext, who: string): string {
+  if (ctx.followUp === "they-bet") return ` (This time ${who} did bet.)`;
+  if (ctx.followUp === "they-checked") return ` (This time ${who} checked behind.)`;
+  return "";
+}
+
+/** Traps, check-raises, check-calls and the checks that set them up. */
 function planCoaching(t: Thought, verdict: PlainVerdict, tookLabel: string, best: string, ctx: PlanContext): PlainCoaching | null {
   if (!ctx.plan) return null;
   const who = ctx.opponent ?? "Your opponent";
@@ -451,11 +537,12 @@ function planCoaching(t: Thought, verdict: PlainVerdict, tookLabel: string, best
   const holding = t.street === "preflop" ? handName(t.myHand) : withArticle(plainHolding(t.myHand));
   const good = verdict === "good" || verdict === "close";
   const betChance = t.trap?.betChance;
+  const wet = drawHeavyBoard(t.context?.board ?? []);
 
   if (ctx.plan === "set-up-check-raise" && eq < 0.55) {
     return {
-      headline: good ? "Fine check: it set up your check-raise bluff." : `You should have ${SHOULD[typeOf(best)] ?? "bet"}.`,
-      table: `Checking made you look weak, so ${who} bet. That gave you the chance to raise as a bluff.`,
+      headline: verdict === "good" ? "Fine check: it set up your check-raise bluff." : verdict === "close" ? "Close call: betting was about as good as checking to bluff-raise." : `You should have ${SHOULD[typeOf(best)] ?? "bet"}.`,
+      table: `Checking makes you look weak, which invites ${who} to bet and gives you the chance to raise as a bluff.${outcome(ctx, who)}`,
       you: `You had ${holding}. You'd win ${chance(eq)} if it came to a showdown.`,
       tip: "Check-raise bluffs work best with hands that can still improve, like draws.",
     };
@@ -463,8 +550,11 @@ function planCoaching(t: Thought, verdict: PlainVerdict, tookLabel: string, best
 
   if (ctx.plan === "set-up-check-raise") {
     return {
-      headline: good ? "Good trap: you checked to set up a check-raise." : `Risky trap: you should have ${SHOULD[typeOf(best)] ?? "bet"}.`,
-      table: `Checking made you look weak, so ${who} bet into you.${betChance !== undefined ? ` ${cap(betHabit(who, betChance))}.` : ""}`,
+      headline:
+        verdict === "good" ? "Good trap: you checked to set up a check-raise."
+        : verdict === "close" ? "Close call: betting was about as good as checking to raise."
+        : `Risky trap: you should have ${SHOULD[typeOf(best)] ?? "bet"}.`,
+      table: `${betChance !== undefined ? cap(betHabit(who, betChance)) : `${who} may bet`}, so checking gives them room to bluff or bet a worse hand, and you can raise.${outcome(ctx, who)}`,
       you: `You had ${holding}. You'd win ${chance(eq)}.`,
       tip: good
         ? "Checking a strong hand works best against players who like to bet. Let them bet, then raise."
@@ -480,34 +570,71 @@ function planCoaching(t: Thought, verdict: PlainVerdict, tookLabel: string, best
       ? `Good check-raise${value ? "" : " bluff"}.`
       : verdict === "close"
         ? typeOf(best) === "raise" ? `Good check-raise. ${best.replace(/^Raise to/, "Raising to")} was a touch better.` : `Close call: you could have ${SHOULD[typeOf(best)] ?? best.toLowerCase()} instead.`
-        : `This check-raise didn't pay. You should have ${SHOULD[typeOf(best)] ?? best.toLowerCase()}.`;
+        : typeOf(best) === "raise" ? `Right idea, wrong size: ${best.replace(/^Raise to/, "raising to")} was better.` : `This check-raise didn't pay. You should have ${SHOULD[typeOf(best)] ?? best.toLowerCase()}.`;
     const table = value
-      ? `${who} bet because your check made you look weak. Your raise leaves them feeling trapped: they're stuck with a hand they now have to pay to keep.`
-      : `${who} bet because your check made you look weak. Your raise says you've got a big hand, so they'll give up ${chance(folds)}.`;
+      ? `${who} bet into your check. Your raise leaves them feeling trapped: they're stuck with a hand they now have to pay to keep.`
+      : `${who} bet into your check. Your raise says you've got a big hand, so they'll give up ${chance(folds)}.`;
     const you = `You had ${holding}. You'd win ${chance(eq)}${value ? "" : " if they keep going"}.`;
     let tip: string;
     if (verdict === "good" || verdict === "close") tip = value
       ? "Check-raising works best against players who bet a lot. Let them put chips in, then strike."
       : "A check-raise bluff works against players who bet a lot with weak hands. Don't try it on stubborn callers.";
+    else if (typeOf(best) === "raise") tip = value
+      ? "When you check-raise for value, make it big enough. The hands that bet into you can usually pay more."
+      : "If you're going to bluff-raise, make it big enough to get folds.";
     else tip = value
       ? "A strong hand doesn't always need a raise. If only better hands will call, just call."
       : "Bluff check-raises need a player who folds. This one sticks around too often.";
     return { headline, table, you, tip };
   }
 
+  if (ctx.plan === "check-call") {
+    const raiseBetter = typeOf(best) === "raise" || typeOf(best) === "all-in";
+    if (!good && !raiseBetter) return null; // e.g. it should have been a fold: the general card explains that
+    const kept = t.barrelValue ?? 0;
+    const headline =
+      verdict === "good" ? "Good check-call: you kept their bluffs in."
+      : verdict === "close" ? "Close call: check-calling and check-raising are about equal here."
+      : "You should have check-raised.";
+    const table = good
+      ? `${who} bet into your check. Calling keeps the hands they'd fold to a raise in the pot, and some of them will bet again on the next card.`
+      : wet
+        ? `${who} bet into your check. This board has lots of straight and flush draws, so a call lets those hands see the next card cheaply, and the hands that bet here mostly call a raise anyway.`
+        : (t.options.find((o) => o.label === best)?.foldEquity ?? 0) < 0.4
+        ? `${who} bet into your check. Most of the hands that bet here are good enough to call a raise, so raising gets paid more than waiting.`
+        : `${who} bet into your check. Some of their bets would fold to a raise, but the ones that call pay you more than waiting for them to bet again.`;
+    const tip = good
+      ? wet
+        ? "Check-calling works against players who keep bluffing. On boards with lots of draws, though, lean towards raising."
+        : "On a dry board, check-calling a strong hand keeps their bluffs in. Raise when the board gets dangerous or when they only bet real hands."
+      : wet
+        ? "On boards with lots of straight and flush draws, raise your strong hands. Don't give free cards."
+        : "Check-calling works when they bluff a lot. When their bets are mostly real hands, raise and get paid.";
+    const keptLine = kept > 0 && t.context ? ` Calling also keeps in the bluffs a raise would fold; some bet again on the next card, worth about ${n0(kept)} chips on average.` : "";
+    return {
+      headline,
+      table,
+      you: `You had ${holding}. You'd win ${chance(eq)}.`,
+      tip,
+      maths: (mathsLine(t, tookLabel, best, ctx) ?? "") + keptLine || undefined,
+    };
+  }
+
   // A check with a strong hand, hoping they bet.
   const habit = betChance !== undefined ? betHabit(who, betChance) : `${who} may bet`;
-  let table: string;
-  if (ctx.followUp === "they-bet") table = `Checking made you look weak, so ${who} bet into you. The trap worked.`;
-  else if (ctx.followUp === "they-checked") table = `${who} checked too, so the trap won nothing this time. ${cap(habit)}.`;
-  else table = `${cap(habit)}.`;
+  const table = `${cap(habit)}, so checking gives them room to bluff or bet a worse hand into you.${outcome(ctx, who)}`;
   const headline = verdict === "good"
     ? "Good trap."
     : verdict === "close"
       ? "Close call: betting was about as good as trapping."
-      : `You should have ${SHOULD[typeOf(best)] ?? "bet"}. This player won't bet for you.`;
+      : `You should have ${SHOULD[typeOf(best)] ?? "bet"}. This player won't bet for you often enough.`;
+  const reply = t.trap?.bestReply;
   const tip = verdict === "good" || verdict === "close"
-    ? "Checking a strong hand works against players who like to bet. Make sure you raise or call when they do."
+    ? reply === "check-raise"
+      ? "Checking a strong hand works against players who like to bet. When they do, raising usually gets the most."
+      : reply === "call"
+        ? "Checking a strong hand works against players who like to bet. When they do, just call and let them keep betting."
+        : "Checking a strong hand works against players who like to bet. Make sure you raise or call when they do."
     : "Against careful players, bet your strong hands yourself. They won't do it for you.";
   return { headline, table, you: `You had ${holding}. You'd win ${chance(eq)}.`, tip };
 }

@@ -17,7 +17,7 @@ const STREET: Record<string, string> = {
 };
 
 /**
- * One decision explained in plain words: verdict, the table, your hand, and a tip.
+ * One decision explained in plain words: verdict, the table, your hand, how you look to them, and a tip.
  * `compact`: one fewer line for the table screen: the opponent line before the flop, otherwise "your hand".
  */
 export function CoachCard({ d, showStreet = false, compact = false }: { d: DecisionReview; showStreet?: boolean; compact?: boolean }) {
@@ -49,6 +49,12 @@ export function CoachCard({ d, showStreet = false, compact = false }: { d: Decis
           </div>
         )}
         {!handFirst && !compact && handRow}
+        {c.image && !compact && (
+          <div className="cc-image">
+            <dt><span aria-hidden="true">🎭</span> How you look</dt>
+            <dd>{c.image}</dd>
+          </div>
+        )}
         {c.maths && (
           <div className="cc-maths">
             <dt><span aria-hidden="true">🧮</span> The maths</dt>

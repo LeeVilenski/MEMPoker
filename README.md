@@ -64,6 +64,13 @@ The coach and the bots explain every decision in **plain English** by default ("
 3. **Values each option.** Calls use pot odds. Bets use predicted fold equity (from the same model it reads you with) plus equity when called.
 4. **Mixes.** It picks between near-equal options at random (seeded), so it isn't predictable, but it doesn't make big mistakes on purpose.
 
+**The coach goes a bit further** than the bots when it judges your play:
+
+- **How you look.** When it predicts how others react to your bet, it counts the story your line tells. A raise from an early seat represents a strong range, so a c-bet gets more folds; limping and calling looks weak, so value bets get called more. The card shows this as "How you look".
+- **Weak hands don't win their full equity.** Checking ace-high with a gutshot isn't a free look at the turn: you'll often fold to a bet. Strong hands win more than their equity, because they get paid later.
+- **Traps as plans.** Check-calling a strong hand keeps in the bluffs a raise would fold, and some of them bet again. That is valued, and judged against check-raising (which it favours on boards with lots of draws).
+- **Suited aces** count as opens just outside a seat's raw range: the ace blocks AA/AK and the suit makes nut flushes. Borderline opens say plainly that raising and folding are about equal.
+
 By default it assumes you bluff a little less than a perfectly balanced player, so well-sized bluffs can work. As you play, the tracker updates that: get caught bluffing the river and your big bets lose credibility; fold to bets a lot and you'll get bluffed more. The "How the table reads you" panel shows what it has learned.
 
 ## Tournaments

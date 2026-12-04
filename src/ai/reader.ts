@@ -63,6 +63,34 @@ export function relativePercentile(weights: Float64Array, strength: Float32Array
   return rel;
 }
 
+/**
+ * For every combo, the share of `target`'s weight it beats on this board
+ * (ties count half). Used to ask "how does this hand do against the range
+ * that player has represented?" rather than "where does it sit in its own range?".
+ */
+const orderCache = new WeakMap<Float32Array, Int32Array>();
+export function percentileAgainst(target: Float64Array, strength: Float32Array): Float32Array {
+  let order = orderCache.get(strength);
+  if (!order) {
+    order = Int32Array.from({ length: NUM_COMBOS }, (_, i) => i).sort((a, b) => strength[a] - strength[b]);
+    orderCache.set(strength, order);
+  }
+  let total = 0;
+  for (let i = 0; i < NUM_COMBOS; i++) total += target[i];
+  const out = new Float32Array(NUM_COMBOS);
+  let below = 0;
+  for (let j = 0; j < NUM_COMBOS; ) {
+    let k = j;
+    let tie = 0;
+    while (k < NUM_COMBOS && strength[order[k]] === strength[order[j]]) tie += target[order[k++]];
+    const p = total > 0 ? (below + tie / 2) / total : 0.5;
+    for (let m = j; m < k; m++) out[order[m]] = p;
+    below += tie;
+    j = k;
+  }
+  return out;
+}
+
 export function rangeWidth(w: Float64Array, start: number): number {
   let s = 0;
   for (let i = 0; i < NUM_COMBOS; i++) s += w[i];

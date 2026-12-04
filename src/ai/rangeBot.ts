@@ -19,6 +19,9 @@ import { equityVsRanges } from "./equity";
 import {
   openWidth,
   pBet,
+  pCall,
+  pCheck,
+  pRaise,
   PUSH_FOLD_BB,
   pushWidth,
   pContinuePostflop,
@@ -27,9 +30,9 @@ import {
   STANDARD_MODEL,
   type OpponentModel,
 } from "./likelihood";
-import { bucketBreakdown, readRanges, relativePercentile, type OpponentRead } from "./reader";
+import { bucketBreakdown, percentileAgainst, readRanges, relativePercentile, type OpponentRead } from "./reader";
 import { chance, comparedTo, handName, likelyHands, plainHolding, seatAdvice } from "./plain";
-import { Bucket, describeHolding, strengthTable } from "./strength";
+import { Bucket, describeHolding, strengthTable, type StrengthTable } from "./strength";
 import type { Bot, BotDecision } from "./types";
 
 export interface BotProfile {
@@ -90,7 +93,15 @@ export interface Thought {
    * Set when checking could be a trap (coach only): how often the opponent bets
    * into a check, and the best reply when they do.
    */
-  trap?: { betChance: number; bestReply: "fold" | "call" | "check-raise"; replyEv: number; checkBackEv: number };
+  trap?: { betChance: number; bestReply: "fold" | "call" | "check-raise"; replyEv: number; checkBackEv: number; callEv?: number; raiseEv?: number };
+  /**
+   * How you look to the others (coach only): the range your betting has
+   * represented, and how often it beats the hands they hold. A strong-looking
+   * line makes them fold more, so it changes what your bets are worth.
+   */
+  image?: { edge: number; story: string[] };
+  /** Facing a bet with a strong hand (coach only): chips a call wins later from bluffs a raise would fold out. */
+  barrelValue?: number;
   /** Snapshot of the decision spot, used to explain the actual price and board. */
   context?: { pot: number; callAmount: number; heroPosition: string; heroCommittedStreet: number; board: string[]; seats?: number };
   chosen: string;
@@ -122,6 +133,89 @@ function isInPosition(view: PublicHandState, me: PublicPlayerState): boolean {
   return order[order.length - 1]?.id === me.id;
 }
 
+/** How much weight the coach gives to "what you've represented" when predicting the others. */
+const IMAGE_WEIGHT = 0.5;
+
+/**
+ * Your range as the other players read it, after a further action of yours
+ * (a check, a bet of `f` × pot, a call or a raise). Public information only.
+ */
+function imageAfter(image: Float64Array, table: StrengthTable, kind: "check" | "bet" | "call" | "raise", f = 0): Float64Array {
+  const rel = relativePercentile(image, table.strength);
+  const out = new Float64Array(NUM_COMBOS);
+  for (let i = 0; i < NUM_COMBOS; i++) {
+    const w = image[i];
+    if (!w) continue;
+    const draw = table.bucket[i] === Bucket.Draw;
+    const p =
+      kind === "check" ? pCheck(rel[i])
+      : kind === "bet" ? pBet(rel[i], f, draw, STANDARD_MODEL)
+      : kind === "call" ? pCall(rel[i], f, STANDARD_MODEL)
+      : pRaise(rel[i], draw, STANDARD_MODEL);
+    out[i] = w * p;
+  }
+  return out;
+}
+
+/**
+ * Each opponent hand's strength as they'd judge it: partly where it sits in
+ * their own range, partly how it does against the range you've represented.
+ * With no image this is just the first.
+ */
+function effectiveRel(own: Float32Array, image: Float64Array | undefined, table: StrengthTable): Float32Array {
+  if (!image) return own;
+  const vs = percentileAgainst(image, table.strength);
+  const out = new Float32Array(NUM_COMBOS);
+  for (let i = 0; i < NUM_COMBOS; i++) out[i] = (1 - IMAGE_WEIGHT) * own[i] + IMAGE_WEIGHT * vs[i];
+  return out;
+}
+
+/**
+ * Chance a hand continues against your bet once it judges itself against the
+ * range you've represented: the bots call when their equity against your
+ * range beats the price, and `vs` (the share of your range it beats) is that
+ * equity on the river and close to it before. Blended with the standard
+ * defence model, which keeps the "don't over-fold" pressure in.
+ */
+function continueWithImage(own: number, vs: number | undefined, need: number): number {
+  if (vs === undefined) return own;
+  const byImage = sig((vs - need) / 0.05);
+  return (1 - IMAGE_WEIGHT) * own + IMAGE_WEIGHT * byImage;
+}
+
+/**
+ * The extra a call wins over the next street: the hands that would fold to a
+ * raise (mostly bluffs) stay in, and some of them bet again. Raising throws
+ * that away; it's the reason to check-call a strong hand on a dry board.
+ * `w`: their betting range. `foldToRaise[i]`: chance hand i folds to a raise.
+ */
+function bluffBarrelValue(
+  hero: [number, number],
+  board: number[],
+  w: Float64Array,
+  foldToRaise: Float64Array,
+  rel: Float32Array,
+  table: StrengthTable,
+  m: OpponentModel,
+  nextBet: number,
+  BF: number,
+  rng: () => number,
+): number {
+  if (nextBet <= 0) return 0;
+  const barrel = new Float64Array(NUM_COMBOS);
+  let total = 0;
+  let share = 0;
+  for (let i = 0; i < NUM_COMBOS; i++) {
+    if (!w[i]) continue;
+    total += w[i];
+    barrel[i] = w[i] * foldToRaise[i] * pBet(rel[i], 0.6, table.bucket[i] === Bucket.Draw, m);
+    share += barrel[i];
+  }
+  if (total <= 0 || share <= 0) return 0;
+  const eq = equityVsRanges(hero, board, [barrel], rng, 400);
+  return Math.max(0, (share / total) * nextBet * (eq - (1 - eq) * BF));
+}
+
 /**
  * The value of checking when one opponent is still to act after us on this
  * street. They either check back (we realise our equity against their
@@ -139,6 +233,7 @@ function trapValue(
   realization: number,
   BF: number,
   rng: () => number,
+  image?: Float64Array,
 ): { ev: number; info: NonNullable<Thought["trap"]> } | null {
   const live = reads.filter((r) => {
     const p = view.players.find((x) => x.id === r.playerId);
@@ -151,7 +246,9 @@ function trapValue(
   if (isInPosition(view, me) || opp.allIn || opp.stack <= 0 || me.stack <= 0) return null;
   const m = models[r.playerId] ?? STANDARD_MODEL;
   const table = strengthTable(board);
-  const rel = relativePercentile(r.weights, table.strength);
+  // After your check they see a range with fewer strong hands, so they bet more.
+  const imageCheck = image ? imageAfter(image, table, "check") : undefined;
+  const rel = effectiveRel(relativePercentile(r.weights, table.strength), imageCheck, table);
   const f = 0.6; // a typical bet into a check
   const B = Math.max(1, Math.min(Math.round(pot * f), opp.stack, me.stack));
   const betW = new Float64Array(NUM_COMBOS);
@@ -177,25 +274,36 @@ function trapValue(
   const eqBet = equityVsRanges(hero, board, [betW], rng, 600);
   const R = view.street === "river" ? 1 : realization;
   const callAllIn = B >= me.stack;
-  const callEv = eqBet * (callAllIn ? 1 : R) * potB - (1 - eqBet * (callAllIn ? 1 : R)) * B * BF;
+  let callEv = eqBet * (callAllIn ? 1 : R) * potB - (1 - eqBet * (callAllIn ? 1 : R)) * B * BF;
   // Check-raise to about 3× their bet (or all-in if that's most of our stack).
   let X = Math.min(me.stack, B * 3);
   if (X > me.stack * 0.6) X = me.stack;
   let crEv = -Infinity;
+  const relBetOwn = relativePercentile(betW, table.strength);
   if (X > B && opp.stack > B) {
     const C = Math.min(X, opp.stack) - B;
     const facingF = C / Math.max(1, potB + X - C);
-    const relBet = relativePercentile(betW, table.strength);
+    // A check-raise tells a strong story: they judge their hand against it.
+    const vsCr = imageCheck ? percentileAgainst(imageAfter(imageCheck, table, "raise"), table.strength) : undefined;
+    const needCr = C / Math.max(1, potB + X + C);
     const contW = new Float64Array(NUM_COMBOS);
+    const foldToRaise = new Float64Array(NUM_COMBOS);
     let bt = 0;
     let cont = 0;
     for (let i = 0; i < NUM_COMBOS; i++) {
       const w = betW[i];
       if (!w) continue;
-      const pc = pContinuePostflop(relBet[i], facingF, table.bucket[i] === Bucket.Draw, m);
+      const pc = continueWithImage(pContinuePostflop(relBetOwn[i], facingF, table.bucket[i] === Bucket.Draw, m), vsCr?.[i], needCr);
       contW[i] = w * pc;
+      foldToRaise[i] = 1 - pc;
       bt += w;
       cont += w * pc;
+    }
+    // Calling instead keeps those folding hands in for another street.
+    if (view.street !== "river" && !callAllIn) {
+      const nextBet = Math.min(Math.round((potB + B) * 0.6), opp.stack - B, me.stack - B);
+      const relNext = effectiveRel(relBetOwn, imageCheck ? imageAfter(imageCheck, table, "call", B / potB) : undefined, table);
+      callEv += bluffBarrelValue(hero, board, betW, foldToRaise, relNext, table, m, nextBet, BF, rng);
     }
     const pFold = bt > 0 ? 1 - cont / bt : 1;
     const eqC = cont > 0 ? equityVsRanges(hero, board, [contW], rng, 600) : eqBet;
@@ -207,7 +315,7 @@ function trapValue(
   const [bestReply, replyEv] = replies.reduce((a, b) => (b[1] > a[1] ? b : a));
   return {
     ev: betChance * replyEv + (1 - betChance) * checkBackEv,
-    info: { betChance, bestReply, replyEv, checkBackEv },
+    info: { betChance, bestReply, replyEv, checkBackEv, callEv, raiseEv: crEv },
   };
 }
 
@@ -219,8 +327,10 @@ export function createRangeBot(
    * `trapAware`: value a check by what happens next when the opponent may bet
    * into it (a trap or check-raise), not just by the current pot. Used by the
    * coach; the playing bots keep the simpler valuation.
+   * `imageAware`: when predicting how the others react, account for the range
+   * your own line has represented, as the bots themselves do when they decide.
    */
-  opts: { trapAware?: boolean } = {},
+  opts: { trapAware?: boolean; imageAware?: boolean } = {},
 ): Bot & { decide(view: PublicHandState, extraTos?: number[], riskFactor?: number): ThinkingDecision } {
   return {
     name: profile.name,
@@ -355,20 +465,42 @@ export function createRangeBot(
       // EV-based decisions.
       // -------------------------------------------------------------------
       const street = view.street;
-      const realization =
+      let realization =
         street === "river" ? 1 : street === "preflop" ? (ip ? 0.95 : 0.82) : street === "flop" ? (ip ? 1 : 0.88) : ip ? 1 : 0.94;
       // Equity against players who are actually in the pot. Players yet to act
       // who haven't put money in voluntarily (e.g. the big blind behind a
       // shove) usually fold; their fold equity is handled in the bet options.
       const inPot = reads.filter((r) => r.steps.length > 0);
       const equity = equityVsRanges(hero, board, (inPot.length ? inPot : reads).map((r) => r.weights), rng, 1500);
+      // Weak hands don't get to see every card for free: they face bets and
+      // fold, so they win less than their raw equity. Strong hands win more,
+      // because they get paid on later streets. (Coach only.)
+      if (opts.imageAware && street !== "river" && street !== "preflop") realization *= Math.min(1.12, Math.max(0.7, 0.55 + 0.9 * equity));
+
+      // How you look: your range as the others read it from your betting so far.
+      const table = strengthTable(board);
+      let image: Float64Array | undefined;
+      let imageInfo: Thought["image"];
+      if (opts.imageAware && board.length >= 3) {
+        const other = view.players.find((p) => p.id !== me.id && !p.folded);
+        const read = other ? readRanges({ ...view, viewerId: other.id }).find((r) => r.playerId === me.id) : undefined;
+        if (read) {
+          image = read.weights;
+          const vs = percentileAgainst(image, table.strength);
+          let w = 0;
+          let beat = 0;
+          for (const r of inPot.length ? inPot : reads)
+            for (let i = 0; i < NUM_COMBOS; i++) if (r.weights[i]) { w += r.weights[i]; beat += r.weights[i] * (1 - vs[i]); }
+          imageInfo = { edge: w > 0 ? beat / w : 0.5, story: read.steps.map((x) => x.text) };
+        }
+      }
 
       const options: OptionEval[] = [];
       if (legal.canFold) options.push({ label: "Fold", action: { type: "fold" }, ev: 0, probability: 0 });
       let trap: Thought["trap"];
       let checkEv = equity * realization * pot;
       if (opts.trapAware && legal.canCheck && board.length >= 3) {
-        const t = trapValue(view, me, reads, opponentsModels, hero, board, pot, realization, BF, rng);
+        const t = trapValue(view, me, reads, opponentsModels, hero, board, pot, realization, BF, rng, image);
         if (t) {
           trap = t.info;
           checkEv = t.ev;
@@ -423,8 +555,9 @@ export function createRangeBot(
         for (const to of extraTos) if (to >= legal.minTo && to <= legal.maxTo) tos.add(to);
       }
 
-      const table = strengthTable(board);
       const rels = reads.map((r) => relativePercentile(r.weights, table.strength));
+      // A reference raise's fold-outs, for the value of just calling (below).
+      let foldToRaise: Float64Array | undefined;
 
       for (const to of [...tos].sort((a, b) => a - b)) {
         const X = to - me.committedStreet;
@@ -442,6 +575,14 @@ export function createRangeBot(
           const C = Math.min(to, opp.committedStreet + opp.stack) - opp.committedStreet;
           const facingF = C / Math.max(1, pot + X - C);
           const defend = preflopDefend(preflopRaises + 1, opp.position === "BB", headsUp, m);
+          // They judge their hand against the story this bet or raise tells.
+          const rel = rels[j];
+          const vs =
+            street !== "preflop" && image
+              ? percentileAgainst(imageAfter(image, table, legal.canBet ? "bet" : "raise", X / Math.max(1, pot)), table.strength)
+              : undefined;
+          const need = C / Math.max(1, pot + X + C);
+          const fold = new Float64Array(NUM_COMBOS);
           const cw = new Float64Array(NUM_COMBOS);
           let total = 0;
           let cont = 0;
@@ -450,14 +591,16 @@ export function createRangeBot(
             if (!w) continue;
             const p =
               street === "preflop"
-                ? pContinuePreflop(rels[j][i], defend, m)
-                : pContinuePostflop(rels[j][i], facingF, table.bucket[i] === Bucket.Draw, m);
+                ? pContinuePreflop(rel[i], defend, m)
+                : continueWithImage(pContinuePostflop(rel[i], facingF, table.bucket[i] === Bucket.Draw, m), vs?.[i], need);
+            fold[i] = 1 - p;
             total += w;
             cont += w * p;
             cw[i] = w * p;
           }
           const pFold = total > 0 ? 1 - cont / total : 1;
           allFold *= pFold;
+          if (!foldToRaise && legal.canRaise) foldToRaise = fold;
           extraIfCalled += C * (1 - pFold);
           contRanges.push(cw);
         });
@@ -476,6 +619,25 @@ export function createRangeBot(
           foldEquity: allFold,
           equityWhenCalled: eqCalled,
         });
+      }
+
+      // Facing a bet with a strong hand: calling keeps in the bluffs a raise
+      // would fold, and some of them bet again next street.
+      let barrelValue: number | undefined;
+      const callOpt = options.find((o) => o.action.type === "call");
+      const live = reads.filter((r) => !view.players.find((p) => p.id === r.playerId)!.folded);
+      if (opts.trapAware && callOpt && foldToRaise && street !== "preflop" && street !== "river" && live.length === 1 && equity >= 0.5) {
+        const opp = view.players.find((p) => p.id === live[0].playerId)!;
+        const nextPot = pot + toCall;
+        const nextBet = Math.min(Math.round(nextPot * 0.6), opp.stack, me.stack - toCall);
+        if (!opp.allIn && nextBet > 0) {
+          const m = opponentsModels[opp.id] ?? STANDARD_MODEL;
+          const idx = reads.indexOf(live[0]);
+          const facing = toCall / Math.max(1, pot - toCall);
+          const relNext = effectiveRel(rels[idx], image ? imageAfter(image, table, "call", facing) : undefined, table);
+          barrelValue = bluffBarrelValue(hero, board, live[0].weights, foldToRaise, relNext, table, m, nextBet, BF, rng);
+          callOpt.ev += barrelValue;
+        }
       }
 
       // Style preferences on top of EV (zero for the solid profile).
@@ -513,6 +675,8 @@ export function createRangeBot(
         potOdds,
         realization,
         trap,
+        image: imageInfo,
+        barrelValue,
         riskFactor: BF,
         requiredEquity: legal.canCall ? (toCall * BF) / (pot + toCall * BF) : undefined,
         context: { pot, callAmount: toCall, heroPosition: me.position, heroCommittedStreet: me.committedStreet, board: view.board.map(prettyCard), seats: view.players.length },
