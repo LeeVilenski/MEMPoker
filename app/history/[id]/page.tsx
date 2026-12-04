@@ -37,6 +37,9 @@ export default async function HistoryPage({
     notFound();
   }
 
+  const sections = history.text.split(/(?=^=== Hand #)/m);
+  const introduction = sections.shift() ?? "";
+
   return (
     <main className="wrap history-page">
       <header className="top">
@@ -60,7 +63,18 @@ export default async function HistoryPage({
       </section>
       <section className="panel history-document">
         <h2>Complete hand history</h2>
-        <pre>{history.text}</pre>
+        <pre className="history-intro">{introduction}</pre>
+        <div className="history-hands">
+          {sections.map((hand, index) => {
+            const heading = hand.match(/^=== (.+) ===/m)?.[1] ?? `Hand ${index + 1}`;
+            return (
+              <details className="history-hand" key={index}>
+                <summary>{heading}</summary>
+                <pre>{hand.replace(/^=== .+ ===\\n?/, "")}</pre>
+              </details>
+            );
+          })}
+        </div>
       </section>
       <p className="muted tiny history-footnote">
         This is an unlisted page. Anyone with this link can view the saved tournament history.
