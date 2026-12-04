@@ -94,8 +94,19 @@ export function exportText({ match, heroId, botReasons, reviews, seedRevealed, o
 export function exportJson({ match, heroId, botReasons, reviews, seedRevealed }: ExportInput): string {
   const hands = match.hands.map((h) => {
     const { deck: _d, initialDeck: _i, config, ...rest } = h;
+    const shownAtShowdown = new Set(
+      h.log
+        .filter((entry) => entry.kind === "showdown")
+        .map((entry) => (entry as { playerId: string }).playerId),
+    );
+    const publicPlayers = h.players.map((player) =>
+      player.id === heroId || shownAtShowdown.has(player.id)
+        ? player
+        : { ...player, holeCards: [] },
+    );
     return {
       ...rest,
+      players: publicPlayers,
       config: { ...config, matchSeed: undefined },
       botReasoning: botReasons[h.config.handNumber] ?? {},
       coach: reviews[h.config.handNumber]
