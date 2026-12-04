@@ -41,7 +41,7 @@ npm test         # engine + bot tests
 | `src/ai/equity.ts` | Monte Carlo equity vs weighted ranges (multiway) |
 | `src/ai/rangeBot.ts` | The bot: equity, fold equity, EV per option, seeded mixing, reasoning |
 | `src/ai/coach.ts` | Reviews your decisions from your seat after each hand |
-| `src/ai/handVsRange.ts` | Your hand vs an opponent's likely hands: beats you / you beat, example hands, draws, outs, the hand ladder |
+| `src/ai/handVsRange.ts` | Your hand vs an opponent's likely hands: beats you / you beat, example hands, what beats you in plain words, the cards that help you |
 | `src/ai/betPurpose.ts` | Why a play: value bet, bluff, semi-bluff, c-bet, protection, trap, pot control, price |
 | `src/ai/assist.ts` | The live hand helper (your public view only) |
 | `src/ai/lessons.ts`, `glossary.ts`, `quiz.ts` | Lessons per idea, the glossary of poker words, and practice questions from your hands |

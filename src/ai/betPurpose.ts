@@ -18,6 +18,7 @@ export type Purpose =
   | "bluff"
   | "trap"
   | "pot-control"
+  | "free-card"
   | "give-up"
   | "good-price"
   | "bad-price"
@@ -31,6 +32,7 @@ export const PURPOSE_LABELS: Record<Purpose, string> = {
   bluff: "Bluff",
   trap: "Trap",
   "pot-control": "Pot control",
+  "free-card": "Check: see a free card",
   "give-up": "Check and give up",
   "good-price": "Call: the price is right",
   "bad-price": "Call: the price is too high",
@@ -46,7 +48,8 @@ export const PURPOSE_IDEA: Record<Purpose, string> = {
   bluff: "Bet because better hands will fold.",
   trap: "Let them bet for you: a check looks weak, so they bet hands they'd fold to your bet.",
   "pot-control": "Your hand is good enough to show down, but if you bet, mostly better hands call.",
-  "give-up": "You're behind, and a bet is unlikely to make them fold.",
+  "free-card": "You're probably behind, so a bet mostly gets called by better hands. But you can still win, so take the next card for free.",
+  "give-up": "You're probably behind and few cards help you, and a bet is unlikely to make them fold. Check, and let it go if they bet big.",
   "good-price": "Call because you win often enough for the price.",
   "bad-price": "Calling costs more than it wins back on average.",
   fold: "Fold because you don't win often enough for the price.",
@@ -77,6 +80,8 @@ export interface PurposeInput {
   betIntoCheck?: number;
   /** Share of their range you beat now that can catch up next card (handVsRange.catchUp.share). */
   catchUpShare?: number;
+  /** Players still in the hand besides you. */
+  opponents?: number;
 }
 
 export interface PurposeResult {
@@ -113,7 +118,11 @@ export function classifyPurpose(x: PurposeInput): PurposeResult {
       purpose = "trap";
       detail = ` They bet into a check about ${timesIn(x.betIntoCheck!)}.`;
     } else if (x.madeHand && x.equity >= 0.35) purpose = "pot-control";
-    else purpose = "give-up";
+    else if (x.street !== "river" && (x.equity >= 0.25 || (x.outs ?? 0) >= 4)) {
+      purpose = "free-card";
+      if ((x.opponents ?? 1) >= 2) detail = ` With ${x.opponents} players in, a bet has to get past all of them.`;
+      if ((x.outs ?? 0) >= 2) detail += ` ${x.outs} cards would put you ahead.`;
+    } else purpose = "give-up";
   } else if (whenCalled >= 0.5) {
     purpose = "value";
     detail = ` When they call you still win about ${timesIn(whenCalled)}.`;
@@ -159,7 +168,7 @@ const MADE = /^(Pair|Two Pair|Three of a Kind|Straight|Flush|Full House|Four of 
 export function purposeInput(
   t: Thought,
   o: OptionEval,
-  extra: Pick<PurposeInput, "outs" | "preflopAggressor" | "firstBet" | "catchUpShare"> = {},
+  extra: Pick<PurposeInput, "outs" | "preflopAggressor" | "firstBet" | "catchUpShare" | "opponents"> = {},
 ): PurposeInput {
   const c = t.context;
   const type = o.action.type;

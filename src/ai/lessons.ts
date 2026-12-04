@@ -17,6 +17,7 @@ export type Concept =
   | "pot-odds"
   | "hand-strength"
   | "pot-control"
+  | "free-card"
   | "trap"
   | "multiway";
 
@@ -85,6 +86,12 @@ export const LESSONS: Record<Concept, Lesson> = {
     example: "You hold 10♣9♣ on J♦9♥4♠. If you bet, hands like J-x call and 6-5 folds. Check and let them bluff.",
     rule: "Bet when worse hands call or better hands fold. If neither happens, check.",
   },
+  "free-card": {
+    title: "Behind but not beaten: take a free card",
+    idea: "When you're probably behind, a bet mostly gets called by the hands that beat you, and with two or more players a bluff has to get past all of them. But a hand with a few good cards left can still win. If nobody bets, checking lets you see the next card for free.",
+    example: "You hold A♥K♥ on J♠9♠7♥ against two players. Any Jack or 9 beats you, and one of them often has one. Check: any Ace or King on the turn (6 cards) probably puts you ahead, and it cost you nothing to see it.",
+    rule: "Behind with something to hope for? Check and take the free card. If they bet, compare the price to how often you'll catch up.",
+  },
   trap: {
     title: "Traps and check-raises",
     idea: "With a very strong hand against a player who bets a lot, checking can win more: a check looks weak, so they bet hands that would fold to your bet. Then you call or raise.",
@@ -124,8 +131,10 @@ export function conceptOf(d: Pick<DecisionReview, "thought" | "verdict" | "took"
     case "trap":
       return "trap";
     case "pot-control":
-    case "give-up":
       return "pot-control";
+    case "free-card":
+    case "give-up":
+      return "free-card";
     case "fold":
       // Folding a made hand that was beaten is the "strong isn't best" lesson.
       return /^(Two Pair|Three of a Kind|Straight|Flush|Full House|Pair)/i.test(d.thought.myHand) && wrong ? "hand-strength" : "pot-odds";

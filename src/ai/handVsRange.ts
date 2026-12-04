@@ -84,6 +84,85 @@ export interface HandVsRange {
   yourOuts?: number;
   /** Their range on the board's hand ladder, best hands first. Only rungs they reach, plus yours. */
   ladder: LadderRung[];
+  /**
+   * The hands that beat you, grouped the way a player would say them ("any
+   * Jack", "a pocket pair", "two pair"), heaviest first, with rank-only
+   * examples ("Q-J"). Shares are of their whole range.
+   */
+  beatsBy: BeatGroup[];
+  /** Your hand in a few words: "ace-high (no pair yet)", "a pair of Jacks". */
+  yourHand: string;
+  /** Flop and turn, when some hands beat you: the next cards that put you ahead of most of them. */
+  outCards?: number[];
+}
+
+export interface BeatGroup {
+  label: string;
+  /** Up to 3 examples, ranks only ("Q-J", "6-6"), suits only for flushes. */
+  examples: string[];
+  share: number;
+}
+
+const RANK_NAME = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "Jack", "Queen", "King", "Ace"];
+const RANK_PLURAL = ["2s", "3s", "4s", "5s", "6s", "7s", "8s", "9s", "10s", "Jacks", "Queens", "Kings", "Aces"];
+const RANK_SHORT = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
+export const rankName = (r: number) => RANK_NAME[r];
+const an = (word: string) => (/^(A|8)/.test(word) ? "an" : "a");
+
+/** "QJo" / "QJs" → "Q-J", "66" → "6-6". */
+function rankOnly(i: number): string {
+  const ra = COMBO_A[i] % 13;
+  const rb = COMBO_B[i] % 13;
+  return `${RANK_SHORT[Math.max(ra, rb)]}-${RANK_SHORT[Math.min(ra, rb)]}`;
+}
+
+/**
+ * How a combo beats (or ties) your hand, in words a player would use:
+ * "a straight", "a set", "two pair", "any Jack", "a pocket pair"…
+ */
+function beatLabel(a: number, b: number, made: number, board: number[], heroPairRank: number): { label: string; suited: boolean } {
+  const cat = categoryOf(made);
+  const ra = a % 13;
+  const rb = b % 13;
+  const onBoard = (r: number) => board.some((c) => c % 13 === r);
+  switch (cat) {
+    case 8: return { label: "a straight flush", suited: true };
+    case 7: return { label: "four of a kind", suited: false };
+    case 6: return { label: "a full house", suited: false };
+    case 5: return { label: "a flush", suited: true };
+    case 4: return { label: "a straight", suited: false };
+    case 3: return { label: ra === rb ? "a set" : "three of a kind", suited: false };
+    case 2: return { label: "two pair", suited: false };
+    case 1: {
+      const top = Math.max(...board.map((c) => c % 13));
+      if (ra === rb && !onBoard(ra)) return { label: ra > top ? "a pocket pair bigger than the board" : "a pocket pair", suited: false };
+      const r = onBoard(ra) ? (onBoard(rb) ? Math.max(ra, rb) : ra) : rb;
+      if (r === heroPairRank) return { label: `${an(RANK_NAME[r])} ${RANK_NAME[r]} with a better kicker`, suited: false };
+      return { label: `any ${RANK_NAME[r]}`, suited: false };
+    }
+    default: {
+      const hi = Math.max(ra, rb);
+      return { label: `${hi === 12 ? "an" : "a"} ${RANK_NAME[hi].toLowerCase()}-high hand`, suited: false };
+    }
+  }
+}
+
+/** Your own hand in a few words. */
+function heroLabel(a: number, b: number, made: number, board: number[]): string {
+  const cat = categoryOf(made);
+  if (cat === 0) {
+    const hi = Math.max(a % 13, b % 13);
+    return `${RANK_NAME[hi].toLowerCase() === "ace" ? "ace" : RANK_NAME[hi].toLowerCase()}-high (no pair yet)`;
+  }
+  const { label } = beatLabel(a, b, made, board, -1);
+  if (cat === 1) {
+    const pair = Math.floor(made / 16 ** 4) % 16;
+    const top = Math.max(...board.map((c) => c % 13));
+    const boardOnly = !board.some((c) => c % 13 === a % 13) && !board.some((c) => c % 13 === b % 13) && a % 13 !== b % 13;
+    if (boardOnly) return `only the board's pair (no pair of your own)`;
+    return `a pair of ${RANK_PLURAL[pair]}${pair > top ? " (above every card on the board)" : pair === top ? " (top pair)" : ""}`;
+  }
+  return label.replace(/^any /, "");
 }
 
 /** A hand that only reaches the next card's lead this often isn't counted as "catching up". */
@@ -193,7 +272,39 @@ export function handVsRange(hero: [number, number], board: number[], weights: Ar
     return { key: k, label: RUNG_LABELS[k], ...group(xs), ...(k === yourRung ? { you: true } : {}) };
   });
 
-  const result: HandVsRange = { yourRung, beatsYou: group(beats), youBeat: group(beaten), ties: group(tied), ladder };
+  // Group the hands that beat you by how they do it.
+  const heroCat = categoryOf(heroMade);
+  const heroPairRank = heroCat === 1 ? Math.floor(heroMade / 16 ** 4) % 16 : -1;
+  const groups = new Map<string, { w: number; combos: number[]; suited: boolean }>();
+  for (const i of beats) {
+    const { label, suited } = beatLabel(COMBO_A[i], COMBO_B[i], t.made[i], board, heroPairRank);
+    const g = groups.get(label) ?? { w: 0, combos: [], suited };
+    g.w += weights[i];
+    g.combos.push(i);
+    groups.set(label, g);
+  }
+  const beatsBy: BeatGroup[] = [...groups.entries()]
+    .map(([label, g]) => {
+      // Rank-only examples, heaviest first, without repeats; flushes keep their suits.
+      const byName = new Map<string, number>();
+      for (const i of g.combos) {
+        const name = g.suited ? orderedComboText(i) : rankOnly(i);
+        byName.set(name, (byName.get(name) ?? 0) + weights[i]);
+      }
+      const examples = [...byName.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([k]) => k);
+      return { label, examples, share: total ? g.w / total : 0 };
+    })
+    .sort((x, y) => y.share - x.share);
+
+  const result: HandVsRange = {
+    yourRung,
+    beatsYou: group(beats),
+    youBeat: group(beaten),
+    ties: group(tied),
+    ladder,
+    beatsBy,
+    yourHand: heroLabel(hero[0], hero[1], heroMade, board),
+  };
 
   if (board.length < 5 && total > 0) {
     // Every card that could come next, with your hand's score after it.
@@ -249,11 +360,25 @@ export function handVsRange(hero: [number, number], board: number[], weights: Ar
       };
     }
 
-    const beatsW = sum(beats);
-    if (beatsW > 0) {
-      let turned = 0;
-      for (const i of beats) turned += flips(i, true) * weights[i];
-      result.yourOuts = Math.round((turned / beatsW) * (next.length - 2));
+    // Your outs: next cards that put you ahead of most of the hands that beat you now.
+    if (beats.length) {
+      const outCards: number[] = [];
+      for (const c of next) {
+        cards[n - 1] = c;
+        const mine = heroAfter.get(c)!;
+        let live = 0;
+        let ahead = 0;
+        for (const i of beats) {
+          if (COMBO_A[i] === c || COMBO_B[i] === c) continue;
+          cards[0] = COMBO_A[i];
+          cards[1] = COMBO_B[i];
+          live += weights[i];
+          if (mine > score(cards, n)) ahead += weights[i];
+        }
+        if (live > 0 && ahead / live >= 0.5) outCards.push(c);
+      }
+      result.outCards = outCards;
+      result.yourOuts = outCards.length;
     }
   }
   return result;
@@ -266,4 +391,42 @@ export function handVsRange(hero: [number, number], board: number[], weights: Ar
  */
 export function someoneBeatsYou(beatShares: number[]): number {
   return 1 - beatShares.reduce((acc, p) => acc * (1 - p), 1);
+}
+
+const SUIT_WORD = ["club", "diamond", "heart", "spade"];
+const SUIT_SYMBOL = ["♣", "♦", "♥", "♠"];
+
+/**
+ * Name a set of next cards the way a player would: "any heart", "any Ace or
+ * King", "any heart, or any Ace or King". `dead` are the cards you can see
+ * (yours and the board), which can't come.
+ */
+export function describeCards(cards: number[], dead: number[]): string {
+  if (!cards.length) return "";
+  const live = (c: number) => !dead.includes(c);
+  const set = new Set(cards);
+  const left = new Set(cards);
+  const parts: string[] = [];
+  // A whole suit (a flush draw): "any heart".
+  for (let s = 0; s < 4; s++) {
+    const suit = Array.from({ length: 13 }, (_, r) => s * 13 + r).filter(live);
+    const hit = suit.filter((c) => set.has(c));
+    if (hit.length >= 7 && hit.length >= suit.length - 1) {
+      parts.push(hit.length === suit.length ? `any ${SUIT_WORD[s]}` : `most ${SUIT_WORD[s]}s`);
+      hit.forEach((c) => left.delete(c));
+    }
+  }
+  // Then by rank: "any Ace", or a single card "the 8♥".
+  const whole: string[] = [];
+  const some: string[] = [];
+  for (let r = 12; r >= 0; r--) {
+    const rank = [0, 1, 2, 3].map((s) => s * 13 + r).filter(live);
+    const hit = rank.filter((c) => left.has(c));
+    if (!hit.length) continue;
+    if (hit.length === rank.length) whole.push(RANK_NAME[r]);
+    else some.push(...hit.map((c) => `${RANK_SHORT[r]}${SUIT_SYMBOL[Math.floor(c / 13)]}`));
+  }
+  if (whole.length) parts.push(`any ${whole.length > 1 ? `${whole.slice(0, -1).join(", ")} or ${whole.at(-1)}` : whole[0]}`);
+  if (some.length) parts.push(some.length > 1 ? `${some.slice(0, -1).join(", ")} or ${some.at(-1)}` : some[0]);
+  return parts.join(", or ");
 }

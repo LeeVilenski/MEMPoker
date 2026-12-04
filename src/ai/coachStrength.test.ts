@@ -12,7 +12,7 @@ const K: PlayerAction = { type: "check" };
 const B = (to: number): PlayerAction => ({ type: "bet", to });
 const R = (to: number): PlayerAction => ({ type: "raise", to });
 const P = (id: string, name: string) => ({ id, name, stack: 10000, isHuman: id === "me" });
-const EXAMPLE = /(?:10|[2-9AKQJ])[♣♦♥♠](?:10|[2-9AKQJ])[♣♦♥♠]/;
+const EXAMPLE = /\((?:10|[2-9AKQJ])-(?:10|[2-9AKQJ])[,)]/;
 const JARGON = ["%", "equity", "range", "EV", "BB"];
 
 /** Four-handed: you raise A♠J♦ under the gun, Bob calls from the big blind; J♥8♥3♣ 2♠ 5♦. */
@@ -33,18 +33,17 @@ describe("coach card: how strong, the price, why", () => {
 
   it("says how your hand stacks up, with example hands", () => {
     for (const d of [flop, turn, river]) {
-      expect(d.coaching!.strength).toMatch(/^Right now/);
-      expect(d.coaching!.strength).toMatch(EXAMPLE);
-      expect(d.coaching!.ladder?.name).toBe("Bob");
-      expect(d.coaching!.ladder!.rungs.find((x) => x.you)?.key).toBe("top-pair");
+      const lines = d.coaching!.strength!.split("\n");
+      expect(lines[0]).toMatch(/^You're (probably|well) ahead\. You have a pair of Jacks \(top pair\)/);
+      expect(d.coaching!.strength).toMatch(/Bob /);
+      if (!/well ahead/.test(lines[0])) expect(lines[1]).toMatch(/^What beats you: .*/), expect(lines[1]).toMatch(EXAMPLE);
     }
     // Flush and straight draws are still live on the flop.
     expect(flop.coaching!.strength).toMatch(/can catch up on the next card/);
     expect(river.coaching!.strength).not.toMatch(/catch up/);
   });
 
-  it("names example hands when talking about the opponent", () => {
-    for (const d of [flop, turn, river]) expect(d.coaching!.table).toMatch(/Hands that play like this: .*\(/);
+  it("names what the opponent did", () => {
     expect(turn.coaching!.table).toMatch(/^Bob bet half the pot on the turn/);
   });
 
@@ -69,7 +68,7 @@ describe("coach card: how strong, the price, why", () => {
 
   it("includes the new rows in the text export", () => {
     const text = exportHandText(headsUpToRiver(), "me", r);
-    expect(text).toMatch(/How strong: Right now/);
+    expect(text).toMatch(/How strong: You're/);
     expect(text).toMatch(/The price: They bet half the pot/);
     expect(text).toMatch(/Why: /);
   });
@@ -86,7 +85,10 @@ describe("several opponents", () => {
     const flop = reviewHand(s, "me").decisions[1];
     expect(flop.strength!.opponents).toHaveLength(3);
     expect(flop.strength!.someoneBeatsYou).toBeGreaterThan(Math.max(...flop.strength!.opponents.map((o) => o.vs!.beatsYou.share)));
-    expect(flop.coaching!.strength).toMatch(/With 3 players in, someone has you beaten about/);
+    const lines = flop.coaching!.strength!.split("\n");
+    expect(lines[0]).toMatch(/one of the 3 players beats it right now about/);
+    // A line for every player still in.
+    for (const name of ["Ann", "Bob", "Cat"]) expect(lines.some((l) => l.startsWith(`${name} `))).toBe(true);
   });
 });
 

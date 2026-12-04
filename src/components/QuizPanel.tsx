@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import type { HandReview } from "@/ai/coach";
 import { buildQuiz, STRENGTH_CHOICES, type StrengthAnswer } from "@/ai/quiz";
 import { fractionText } from "@/ai/plain";
-import { Cards, HandLadder } from "./CoachCard";
+import { Cards, Lines } from "./CoachCard";
 
 const STREET: Record<string, string> = { flop: "On the flop", turn: "On the turn", river: "On the river" };
 
@@ -115,9 +115,8 @@ export function QuizPanel({ reviews, bigBlind }: { reviews: Record<number, HandR
           <p className={playRight ? "quiz-good" : "quiz-bad"}>
             {playRight ? "Right." : `The coach prefers ${q.rightPlays.join(" or ").toLowerCase()}.`} At the table you chose {q.youDid}.
           </p>
-          {q.reveal.strength && <p><span aria-hidden="true">📊 </span><Cards text={q.reveal.strength} /></p>}
+          {q.reveal.strength && <div className="quiz-strength"><Lines text={q.reveal.strength} /></div>}
           {q.reveal.why && <p><span aria-hidden="true">❓ </span><Cards text={q.reveal.why} /></p>}
-          {q.reveal.ladder && <HandLadder name={q.reveal.ladder.name} rungs={q.reveal.ladder.rungs} />}
           <button onClick={next}>{i + 1 < items.length ? "Next spot" : "See your score"}</button>
         </div>
       )}

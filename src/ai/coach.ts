@@ -16,7 +16,7 @@ import { coachingText, isSuitedAce, plainCoaching, sizeDirection, type PlainCoac
 import { createRangeBot, SOLID_REG, type OptionEval, type Thought } from "./rangeBot";
 import { rangeStories, preflopSummary, type RangeStory } from "./rangeStory";
 import { readRanges } from "./reader";
-import { handVsRange, someoneBeatsYou, type HandVsRange } from "./handVsRange";
+import { describeCards, handVsRange, someoneBeatsYou, type HandVsRange } from "./handVsRange";
 import { classifyPurpose, isPreflopAggressor, purposeInput, streetHasBet, type PurposeResult } from "./betPurpose";
 import { conceptOf, type Concept } from "./lessons";
 
@@ -39,6 +39,8 @@ export interface StrengthReport {
     /** Before the flop: the hands their betting points to, e.g. "from AA down to hands like 77, AJs, KQo". */
     preflop?: string;
   }[];
+  /** After the flop, when you're likely behind: the next cards that put you ahead, in words ("any Ace or King"). */
+  helps?: { cards: number[]; text: string };
   /** Two or more opponents after the flop: the chance at least one beats you right now. */
   someoneBeatsYou?: number;
   /** The opponent whose betting mattered most (the coach card talks about them). */
@@ -419,7 +421,14 @@ export function strengthReport(view: PublicHandState, models: Record<string, Opp
       : { name: r.name, position: r.position, preflop: preflopSummary(r.weights, r.steps.at(-1)?.width ?? 1) },
   );
   const beats = opponents.filter((o) => o.vs).map((o) => o.vs!.beatsYou.share);
-  return { opponents, key: keyOpponentName(t), someoneBeatsYou: beats.length >= 2 ? someoneBeatsYou(beats) : undefined };
+  // Cards that help: ones that put you ahead of everyone who's likely ahead of you now.
+  let helps: StrengthReport["helps"];
+  const ahead = opponents.filter((o) => o.vs?.outCards && o.vs.beatsYou.share >= 0.2);
+  if (ahead.length && board.length < 5) {
+    const cards = ahead.map((o) => o.vs!.outCards!).reduce((a, b) => a.filter((c) => b.includes(c)));
+    helps = { cards, text: describeCards(cards, [...hero, ...board]) };
+  }
+  return { opponents, key: keyOpponentName(t), someoneBeatsYou: beats.length >= 2 ? someoneBeatsYou(beats) : undefined, ...(helps && { helps }) };
 }
 
 export function purposes(t: Thought, took: PlayerAction, logBefore: LogEntry[], heroId: string, strength?: StrengthReport): DecisionReview["purpose"] {
@@ -428,7 +437,8 @@ export function purposes(t: Thought, took: PlayerAction, logBefore: LogEntry[], 
   const mine = t.options.find((o) => sameAction(o.action, took)) ?? best;
   const key = strength?.opponents.find((o) => o.name === strength.key) ?? strength?.opponents[0];
   const extra = {
-    outs: key?.vs && key.vs.beatsYou.share >= 0.5 ? key.vs.yourOuts : undefined,
+    outs: key?.vs && (strength?.someoneBeatsYou ?? key.vs.beatsYou.share) >= 0.5 ? (strength?.helps?.cards.length ?? key.vs.yourOuts) : undefined,
+    opponents: t.reads.length,
     preflopAggressor: isPreflopAggressor(logBefore, heroId),
     firstBet: !streetHasBet(logBefore, t.street),
     catchUpShare: key?.vs?.catchUp?.share,

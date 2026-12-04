@@ -1,12 +1,11 @@
 /**
  * Practice from your own hands: past decisions after the flop turned into
  * questions. First "how often does your hand beat what they likely have?",
- * then "what's the best play?", then the coach's answer with the hand ladder.
+ * then "what's the best play?", then the coach's answer.
  *
  * Only uses what you could see at the time, like the coach.
  */
 import type { HandReview } from "./coach";
-import type { LadderRung } from "./handVsRange";
 
 export type StrengthAnswer = "most" | "half" | "few";
 
@@ -36,7 +35,7 @@ export interface QuizItem {
   /** What you actually did. */
   youDid: string;
   /** Revealed after answering. */
-  reveal: { strength?: string; why?: string; ladder?: { name: string; rungs: LadderRung[] } };
+  reveal: { strength?: string; why?: string };
 }
 
 /** Plays within this many big blinds of the best one also count as right. */
@@ -88,7 +87,7 @@ export function buildQuiz(reviews: Record<number, HandReview>, bigBlind: number,
         plays,
         rightPlays,
         youDid: d.took,
-        reveal: { strength: d.coaching.strength, why: d.coaching.why, ladder: d.coaching.ladder },
+        reveal: { strength: d.coaching.strength, why: d.coaching.why },
       });
       if (items.length >= limit) return items;
     }

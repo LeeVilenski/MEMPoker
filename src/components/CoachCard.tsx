@@ -62,34 +62,21 @@ export function Cards({ text, terms = true }: { text: string; terms?: boolean })
   return <>{out}</>;
 }
 
-/**
- * Where your hand sits among the hands they'd play this way: best hands at
- * the top, a bar for how much of their range is on each rung, and your rung
- * marked. Rungs above yours beat you; rungs below, you beat (mostly: a better
- * kicker on the same rung can still win).
- */
-export function HandLadder({ name, rungs }: { name: string; rungs: LadderRung[] }) {
-  const youAt = rungs.findIndex((r) => r.you);
+/** Text written as short lines (split on newlines), one line per block. */
+export function Lines({ text, first = false }: { text: string; first?: boolean }) {
+  const lines = text.split("\n").filter(Boolean);
   return (
-    <div className="cc-ladder" role="table" aria-label={`Your hand against ${name}'s likely hands`}>
-      {rungs.map((r, i) => {
-        const side = i < youAt ? "above" : i > youAt ? "below" : "you";
-        const pct = Math.round(r.share * 100);
-        return (
-          <div key={r.key} className={`cc-rung ${side}`} role="row">
-            <span className="cc-rung-label" role="cell">
-              {r.you && <b className="cc-you">YOU ▸ </b>}
-              {r.label}
-            </span>
-            <span className="cc-rung-bar" role="cell" aria-label={`${pct < 1 && r.share > 0 ? "under 1" : pct}% of their hands`}>
-              <i style={{ width: `${Math.max(r.share > 0 ? 2 : 0, pct)}%` }} />
-            </span>
-            <span className="cc-rung-ex" role="cell"><Cards text={r.examples.slice(0, 2).join(" ")} terms={false} /></span>
-          </div>
-        );
-      })}
-      <p className="cc-ladder-key">Bars: how many of {name}&apos;s likely hands are on each rung. Above you beats you; below you, you beat.</p>
-    </div>
+    <>
+      {(first ? lines.slice(0, 1) : lines).map((l, i) => (
+        <span key={i} className="cc-line">
+          {(() => {
+            // "What beats you: …" — the lead-in in bold so the lines scan.
+            const m = l.match(/^(What beats you|Cards that help):\s/);
+            return m ? <><b>{m[1]}:</b> <Cards text={l.slice(m[0].length)} /></> : <Cards text={l} />;
+          })()}
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -108,7 +95,7 @@ export function CoachCard({ d, showStreet = false, compact = false }: { d: Decis
     body ? (
       <div className={className}>
         <dt><span aria-hidden="true">{icon}</span> {label}</dt>
-        <dd><Cards text={body} /></dd>
+        <dd><Lines text={body} first={compact && className === "cc-strength"} /></dd>
       </div>
     ) : null;
 
@@ -144,12 +131,6 @@ export function CoachCard({ d, showStreet = false, compact = false }: { d: Decis
         const concept = d.concept ?? conceptOf(d);
         return concept ? <LessonBox lesson={LESSONS[concept]} /> : null;
       })()}
-      {!compact && c.ladder && (
-        <details className="cc-more">
-          <summary>See where your hand ranks</summary>
-          <HandLadder name={c.ladder.name} rungs={c.ladder.rungs} />
-        </details>
-      )}
       {c.maths && (
         <details className="cc-more cc-maths">
           <summary>Show the maths</summary>

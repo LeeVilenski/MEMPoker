@@ -1004,21 +1004,10 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 .cc-more summary:hover { color: var(--ink); }
 .cc-more > p { margin: 6px 0 0; line-height: 1.45; }
 .cc-maths > p { color: #cfe3d6; font-variant-numeric: tabular-nums; }
-.cc-ladder { display: grid; gap: 3px; margin-top: 8px; }
-.cc-rung { display: grid; grid-template-columns: minmax(120px, 1.3fr) 1fr minmax(80px, .9fr); gap: 8px; align-items: center; padding: 3px 6px; border-radius: 6px; font-size: .8rem; }
-.cc-rung.above .cc-rung-bar i { background: var(--bad); }
-.cc-rung.below .cc-rung-bar i { background: var(--good); }
-.cc-rung.you { background: rgba(232,193,90,.14); outline: 1px solid rgba(232,193,90,.45); }
-.cc-rung.you .cc-rung-bar i { background: var(--gold); }
-.cc-you { color: var(--gold); }
-.cc-rung-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
-.cc-rung-bar i { display: block; height: 100%; border-radius: 4px; }
-.cc-rung-ex { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.cc-ladder-key { margin: 4px 0 0; color: var(--muted); font-size: .72rem; }
-@media (max-width: 700px) {
-  .cc-rung { grid-template-columns: 1fr 70px; }
-  .cc-rung-ex { grid-column: 1 / -1; margin-top: -2px; }
-}
+.cc-line { display: block; }
+.cc-line + .cc-line { margin-top: 3px; }
+.cc-line:first-child { font-weight: 600; }
+.quiz-strength { display: grid; gap: 2px; margin: 6px 0; }
 
 /* ---------- Live hand helper ---------- */
 .hand-helper { display: grid; gap: 6px; padding: 9px 12px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,.1); border-left: 4px solid #7cc4ff; border-radius: 10px; background: rgba(124,196,255,.06); text-align: left; font-size: .88rem; line-height: 1.45; font-variant-emoji: text; }
@@ -1029,6 +1018,8 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 .helper-toggle { display: inline-flex; gap: 4px; }
 .helper-toggle button.on { background: #7cc4ff; color: #0d1f17; border-color: #7cc4ff; }
 .hh-you { font-weight: 600; }
+.hh-you.muted { font-weight: 400; }
+.hh-strength { display: grid; }
 .hh-suggest { display: grid; gap: 4px; padding: 7px 9px; border-radius: 8px; background: rgba(232,193,90,.1); }
 .hh-suggest-label { color: var(--gold); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
 .hh-purpose { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(232,193,90,.2); color: var(--gold); font-size: .72rem; font-weight: 700; }

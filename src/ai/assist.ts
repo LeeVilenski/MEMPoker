@@ -13,7 +13,6 @@ import { purposes, strengthReport } from "./coach";
 import type { OpponentModel } from "./likelihood";
 import { chance, handName, plainHolding, potShare } from "./plain";
 import { liveRows } from "./plainCoach";
-import type { LadderRung } from "./handVsRange";
 import { createRangeBot, SOLID_REG, type OptionEval } from "./rangeBot";
 
 export type HelperMode = "off" | "strength" | "suggest";
@@ -26,9 +25,8 @@ export interface HandAssist {
   mode: Exclude<HelperMode, "off">;
   /** Your hand in words, with how often it wins from here. */
   you: string;
-  /** After the flop: how your hand stacks up, with example hands. */
+  /** After the flop: how your hand stacks up, one short line each (split on "\n"). */
   strength?: string;
-  ladder?: { name: string; rungs: LadderRung[] };
   /** What the key opponent's betting says, with example hands. */
   table?: string;
   /** Facing a bet: what calling costs and how often you need to win. */
@@ -111,7 +109,10 @@ export function assistHand(view: PublicHandState, models: Record<string, Opponen
   const holding = t.street === "preflop" ? handName(t.myHand) : plainHolding(t.myHand);
   // Before the flop "Ace-King suited" reads fine bare; after it, "a pair of jacks" / "no pair" need care.
   const article = t.street === "preflop" || /^(a |an |no |two |three |four )/i.test(holding) ? "" : "a ";
-  const you = `You have ${article}${holding}. If the hand plays out, you'd win ${chance(t.equity ?? 0)}.`;
+  // With the strength lines (which name your hand) this is just the overall chance.
+  const you = strength && t.street !== "preflop"
+    ? `If the hand plays out to the end, you'd win ${chance(t.equity ?? 0)}.`
+    : `You have ${article}${holding}. If the hand plays out, you'd win ${chance(t.equity ?? 0)}.`;
 
   let best: { label: string; purpose?: PurposeResult } | undefined;
   let suggestion: HandAssist["suggestion"];
@@ -138,7 +139,6 @@ export function assistHand(view: PublicHandState, models: Record<string, Opponen
     ...base,
     you,
     ...(rows.strength && { strength: rows.strength }),
-    ...(rows.ladder && { ladder: rows.ladder }),
     ...(rows.table && { table: rows.table }),
     ...(rows.price && { price: rows.price }),
     ...(suggestion && { suggestion: { ...suggestion, ...(rows.why && { why: rows.why }) } }),

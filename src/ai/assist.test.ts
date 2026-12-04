@@ -32,11 +32,10 @@ describe("live hand helper", () => {
 
   it("strength mode: how your hand stacks up and the price, but no suggestion", () => {
     const a = assistHand(publicView(facingTurnBet(), "me"), {}, "strength");
-    expect(a.you).toMatch(/^You have a pair of jacks\. If the hand plays out, you'd win/);
-    expect(a.strength).toMatch(/^Right now/);
+    expect(a.you).toMatch(/^If the hand plays out to the end, you'd win/);
+    expect(a.strength).toMatch(/^You're .*You have a pair of Jacks/);
     expect(a.price).toBe("They bet half the pot. You call 600 to win 1,750, so you need to win 1 time in 4.");
-    expect(a.table).toMatch(/Hands that play like this/);
-    expect(a.ladder?.rungs.some((r) => r.you)).toBe(true);
+    expect(a.table).toMatch(/^Bob bet half the pot/);
     expect(a.suggestion).toBeUndefined();
     expect(a.mode).toBe("strength");
   });

@@ -49,7 +49,7 @@ The comparison uses the existing `fastEval` `score()` on the current board, so n
 **More than one opponent:** run the analysis for each player who's still in, then combine:
 "Each of them has you beat only about 1 time in 5, but with three of them, *someone* does about half the time" (1 − 0.8³ ≈ 0.49). This is the single most useful lesson for multiway pots, and the current coach only hints at it ("at least one of them often has something decent").
 
-### The "hand ladder"
+### The "hand ladder" (replaced: see "Readability rework" below)
 
 A short ladder for this board, from the best possible hand down to nothing, with **you are here** marked and their likely hands shaded:
 
@@ -239,3 +239,19 @@ Phase A + B already fixes the "example hands" and "bets as pot share" requests a
 - **Keep text short.** Each row should be at most ~2 sentences on the table screen. The longer "why" goes in the review screen.
 - **Live help is a choice.** Both helper modes are toggleable at any time. The stats panel notes which hands were played with help on, so you can compare.
 - **Next.js in this repo is non-standard** (see `AGENTS.md`): read `node_modules/next/dist/docs/` before the UI work in Phases B and C.
+
+
+## Readability rework (after play-testing)
+
+Feedback: the ladder bars said "they could have almost anything", the combo
+lists (K♥Q♥, Q♠J♠…) were hard to read, a two-player pot only talked about one
+player, and "check and give up" made no sense when you could still win.
+
+Changes:
+- **How strong?** is now short lines, one idea each:
+  1. The verdict: "You're probably behind. You have ace-high (no pair yet), and one of the 2 players beats it right now about 2 times in 3."
+  2. What beats you, in words a player would use, with ranks only (suits only for flushes): "any Jack (Q-J, K-J), a pocket pair (6-6), any 9 (A-9)…"
+  3. A line for **every** player still in: what they did and how often they hold one of those hands. "Kofi checked on the flop: holds one of these about 1 time in 3." "Paul called before the flop, and hasn't acted yet on the flop: …"
+  4. The cards that help, named: "any Ace or King (6 cards) would probably put you ahead".
+- The ladder bars are gone from the helper, the coach card and the quiz.
+- A new check purpose, **Check: see a free card**, for hands that are behind but can still win (about 1 time in 4 or better, or 4+ helping cards). "Give up" is kept for hands with little hope, and now says what to do next. It comes with a lesson.

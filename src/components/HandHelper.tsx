@@ -1,7 +1,7 @@
 "use client";
 
 import type { HandAssist, HelperMode } from "@/ai/assist";
-import { Cards, HandLadder } from "./CoachCard";
+import { Cards, Lines } from "./CoachCard";
 
 const MODES: { value: HelperMode; label: string }[] = [
   { value: "off", label: "Off" },
@@ -28,10 +28,6 @@ export function HelperToggle({ mode, onChange }: { mode: HelperMode; onChange: (
  * Built only from what you can see at the table.
  */
 export function HandHelper({ mode, assist, onMode }: { mode: HelperMode; assist: HandAssist | null; onMode: (m: HelperMode) => void }) {
-  // Keep it short on the table: the first sentence of the strength line up top, the rest folded away.
-  const sentences = assist?.strength?.match(/[^.]+\.(?=\s|$)/g) ?? [];
-  const headline = sentences[0]?.trim();
-  const rest = sentences.slice(1).join(" ").trim();
   // A tag only when it adds something ("Value bet"), not "Fold" next to "Fold".
   const p = assist?.suggestion?.purpose;
   const pill = p && !["fold", "good-price", "bad-price"].includes(p.purpose) ? p.label : undefined;
@@ -44,8 +40,12 @@ export function HandHelper({ mode, assist, onMode }: { mode: HelperMode; assist:
       {mode !== "off" && !assist && <p className="muted tiny hh-wait">Working out your hand…</p>}
       {mode !== "off" && assist && (
         <>
-          <p className="hh-you"><Cards text={assist.you} /></p>
-          {headline && <p className="hh-strength"><span aria-hidden="true">📊 </span><Cards text={headline} /></p>}
+          {assist.strength ? (
+            <div className="hh-strength"><Lines text={assist.strength} /></div>
+          ) : (
+            <p className="hh-you"><Cards text={assist.you} /></p>
+          )}
+          {assist.strength && <p className="hh-you muted"><Cards text={assist.you} /></p>}
           {assist.price && <p className="hh-price"><span aria-hidden="true">💰 </span>{assist.price}</p>}
           {assist.suggestion && (
             <div className="hh-suggest">
@@ -58,12 +58,10 @@ export function HandHelper({ mode, assist, onMode }: { mode: HelperMode; assist:
               {assist.suggestion.alsoFine && <p className="muted tiny">{assist.suggestion.alsoFine}</p>}
             </div>
           )}
-          {(rest || assist.table || assist.ladder) && (
+          {assist.table && assist.strength && (
             <details className="cc-more">
-              <summary>More about their hands</summary>
-              {rest && <p><Cards text={rest} /></p>}
-              {assist.table && <p><Cards text={assist.table} /></p>}
-              {assist.ladder && <HandLadder name={assist.ladder.name} rungs={assist.ladder.rungs} />}
+              <summary>What their betting says</summary>
+              <p><Cards text={assist.table} /></p>
             </details>
           )}
         </>

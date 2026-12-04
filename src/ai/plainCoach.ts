@@ -8,7 +8,7 @@
 import type { PlayerAction } from "@/engine/types";
 import { CLASS_PERCENTILE } from "./combos";
 import { openWidth } from "./likelihood";
-import { chance, fractionText, handName, outsSentence, plainHolding, potShare, priceSentence, bluffSentence, timesIn } from "./plain";
+import { chance, fractionText, handName, outsChance, plainHolding, potShare, priceSentence, bluffSentence, timesIn } from "./plain";
 import type { OpponentSummary, OptionEval, Thought } from "./rangeBot";
 import type { HandVsRange, LadderRung, RungKey } from "./handVsRange";
 import type { PurposeResult } from "./betPurpose";
@@ -18,6 +18,7 @@ export interface StrengthContext {
   opponents: { name: string; position: string; vs?: HandVsRange; preflop?: string }[];
   someoneBeatsYou?: number;
   key?: string;
+  helps?: { cards: number[]; text: string };
 }
 
 export type PlainVerdict = "good" | "close" | "small-mistake" | "mistake";
@@ -53,8 +54,6 @@ export interface PlainCoaching {
   focus?: "hand" | "table";
   /** How your hand stacks up against what they likely have, with example hands (after the flop). */
   strength?: string;
-  /** The hand ladder against the key opponent, for a picture of where you stand. */
-  ladder?: { name: string; rungs: LadderRung[] };
   /** What it costs and what it has to achieve: call price, or what a bluff needs. */
   price?: string;
   /** Why the best play is best: its purpose (value, bluff, c-bet…) with example hands. */
@@ -409,10 +408,9 @@ export function plainCoaching(
   if (t.kind === "chart") return c;
   const key = keyOf(ctx.strength);
   const strength = strengthText(ctx.strength, t);
-  const ladder = key?.vs ? { name: key.name, rungs: key.vs.ladder } : undefined;
   const price = priceText(t, tookLabel, best, verdict, ctx.purpose);
   const why = whyText(t, tookLabel, best, verdict, ctx.purpose, key?.vs);
-  return { ...c, ...(strength && { strength }), ...(ladder && { ladder }), ...(price && { price }), ...(why && { why }) };
+  return { ...c, ...(strength && { strength }), ...(price && { price }), ...(why && { why }) };
 }
 
 /**
@@ -424,13 +422,12 @@ export function liveRows(
   t: Thought,
   strength: StrengthContext | undefined,
   best?: { label: string; purpose?: PurposeResult },
-): Pick<PlainCoaching, "strength" | "ladder" | "price" | "why" | "table"> {
+): Pick<PlainCoaching, "strength" | "price" | "why" | "table"> {
   const key = keyOf(strength);
   const table = tableLine(t, strength).line;
-  const out: Pick<PlainCoaching, "strength" | "ladder" | "price" | "why" | "table"> = { table };
+  const out: Pick<PlainCoaching, "strength" | "price" | "why" | "table"> = { table };
   const st = strengthText(strength, t);
   if (st) out.strength = st;
-  if (key?.vs) out.ladder = { name: key.name, rungs: key.vs.ladder };
   // Facing a bet the price is the same whatever you choose; otherwise it's about the suggested bet.
   const facing = (t.context?.callAmount ?? 0) > 0;
   const price = facing || best ? priceText(t, best?.label ?? "", best?.label ?? "", "good", best?.purpose ? { mine: best.purpose, best: best.purpose } : undefined) : undefined;
@@ -482,46 +479,112 @@ function preflopWords(summary: string): string | undefined {
 /** One line of example hands for an opponent: "Hands that play like this: three of a kind (8♦8♠), top pair (K♣J♣)…" */
 function handsLike(o?: StrengthContext["opponents"][number]): string | undefined {
   if (!o) return undefined;
-  if (o.preflop) return preflopWords(o.preflop);
-  if (!o.vs) return undefined;
-  const top = [...o.vs.ladder].filter((r) => r.share >= 0.1 && r.examples.length).sort((a, b) => b.share - a.share).slice(0, 3);
-  if (!top.length) return undefined;
-  // Best hands first reads more naturally.
-  top.sort((a, b) => o.vs!.ladder.indexOf(a) - o.vs!.ladder.indexOf(b));
-  return `Hands that play like this: ${top.map((r) => `${RUNG_NOUN[r.key]} (${r.examples.slice(0, 2).join(", ")})`).join(", ")}.`;
+  // After the flop the strength row names the hands; here only before it.
+  return o.preflop ? preflopWords(o.preflop) : undefined;
 }
 
-/** "Right now you beat about 7 in 10 of the hands Late would play this way…" */
+/** "Kofi checked on the flop", "Paul called before the flop and hasn't acted yet on the flop". */
+function didWhat(read: OpponentSummary | undefined, street: string): string {
+  const last = read?.steps.at(-1);
+  if (!last) return "hasn't acted yet";
+  const ph = describeMove(last.text).phrase;
+  if (last.street === street) return ph;
+  const when = /before the flop|on the /.test(ph) ? ph : `${ph} ${last.street === "preflop" ? "before the flop" : `on the ${last.street}`}`;
+  return `${when}, and hasn't acted yet on the ${street}`;
+}
+
+/** "K♣Q♣" → "K-Q": suits only matter for flushes. */
+function ranksOnly(combo: string): string {
+  const m = combo.match(/^(10|[2-9JQKA])[♣♦♥♠]\uFE0E?(10|[2-9JQKA])[♣♦♥♠]\uFE0E?$/);
+  return m ? `${m[1]}-${m[2]}` : combo;
+}
+
+/** Suits only when they matter: "10♥9♥" (same suit: a flush draw) stays, "Q♣9♦" → "Q-9". */
+function drawText(combo: string): string {
+  const suits = combo.match(/[♣♦♥♠]/g);
+  return suits && suits.length === 2 && suits[0] === suits[1] ? combo : ranksOnly(combo);
+}
+
+/** "a, b and c". */
+function listAnd(xs: string[]): string {
+  return xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "";
+}
+
+/** The hands that beat you, across everyone still in: "any Jack (Q-J, J-10), a pocket pair (6-6)". */
+function whatBeatsYou(strength: StrengthContext): string | undefined {
+  const all = new Map<string, { share: number; examples: string[] }>();
+  const opps = strength.opponents.filter((o) => o.vs);
+  for (const o of opps) {
+    for (const g of o.vs!.beatsBy) {
+      const m = all.get(g.label) ?? { share: 0, examples: [] };
+      m.share += g.share / opps.length;
+      for (const e of g.examples) if (!m.examples.includes(e)) m.examples.push(e);
+      all.set(g.label, m);
+    }
+  }
+  const groups = [...all.entries()].filter(([, g]) => g.share >= 0.015).sort((a, b) => b[1].share - a[1].share).slice(0, 5);
+  if (!groups.length) return undefined;
+  return groups.map(([label, g]) => (g.examples.length ? `${label} (${g.examples.slice(0, 2).join(", ")})` : label)).join(", ");
+}
+
+/**
+ * How your hand stacks up, one short line at a time (lines split by "\n"):
+ * the verdict, what beats you, one line per player, and the cards that help.
+ */
 function strengthText(strength: StrengthContext | undefined, t: Thought): string | undefined {
   const key = keyOf(strength);
-  const vs = key?.vs;
-  if (!strength || !key || !vs) return undefined;
-  const parts: string[] = [];
-  const who = key.name;
-  const ahead = vs.youBeat.share;
-  if (vs.beatsYou.share < 0.03)
-    parts.push(
-      vs.beatsYou.examples.length
-        ? `Right now almost nothing ${who} would play this way beats you: only rare hands like ${vs.beatsYou.examples.slice(0, 2).join(" or ")}.`
-        : `Right now nothing ${who} would play this way beats you.`,
-    );
-  else if (ahead < 0.03 && vs.ties.share < 0.5) parts.push(`Right now almost every hand ${who} would play this way beats you.`);
-  else parts.push(`Right now you beat about ${fractionText(ahead)} of the hands ${who} would play this way.`);
-  if (vs.beatsYou.share >= 0.03 && vs.beatsYou.examples.length) parts.push(`Hands that beat you: ${vs.beatsYou.examples.join(", ")}.`);
-  if (ahead >= 0.03 && vs.youBeat.examples.length) parts.push(`Hands you beat: ${vs.youBeat.examples.join(", ")}.`);
-  if (vs.ties.share >= 0.1 && vs.ties.examples.length) parts.push(`Same hand as you (you'd split): ${vs.ties.examples.join(", ")}.`);
-  if (vs.catchUp && vs.catchUp.share >= 0.05) {
-    parts.push(`About ${fractionText(vs.catchUp.share)} of their hands are behind but can catch up on the next card, like ${vs.catchUp.examples.slice(0, 2).join(" or ")}.`);
+  if (!strength || !key?.vs) return undefined;
+  const opps = strength.opponents.filter((o) => o.vs);
+  const lines: string[] = [];
+  const multi = opps.length >= 2 && strength.someoneBeatsYou !== undefined;
+  const beaten = multi ? strength.someoneBeatsYou! : key.vs.beatsYou.share;
+  const you = key.vs.yourHand;
+
+  // 1. The verdict.
+  const lead = beaten >= 0.6 ? "You're probably behind" : beaten <= 0.35 ? "You're probably ahead" : "It's close";
+  if (multi && beaten < 0.05) {
+    lines.push(`You're well ahead. You have ${you}, and almost nothing they'd play this way beats it.`);
+  } else if (multi) {
+    lines.push(`${lead}. You have ${you}, and one of the ${opps.length} players beats it right now about ${timesIn(beaten)}.`);
+  } else if (beaten < 0.03) {
+    lines.push(`You're well ahead. You have ${you}, and almost nothing ${key.name} would play this way beats it.`);
+  } else {
+    lines.push(`${lead}. You have ${you}, and about ${fractionText(beaten)} of the hands ${key.name} would play this way beat it right now.`);
   }
-  if (vs.beatsYou.share >= 0.5 && vs.yourOuts && t.context) {
-    const outs = outsSentence(vs.yourOuts, t.context.board.length);
-    if (outs) parts.push(`${outs.replace(/^You have (\d+) outs?/, "$1 cards give you the lead")}`);
+
+  // 2. What beats you, in words.
+  const beats = whatBeatsYou(strength);
+  if (beats) lines.push(`What beats you: ${beats}.`);
+
+  // 3. Each player: what they did, and how often they hold one of those hands.
+  if (multi) {
+    for (const o of opps) {
+      const read = t.reads.find((r) => r.name === o.name);
+      const share = o.vs!.beatsYou.share;
+      const how = share < 0.03 ? "almost never has you beaten" : `has you beaten about ${timesIn(share)}`;
+      lines.push(`${o.name} ${didWhat(read, t.street)}: ${how}.`);
+    }
+  } else {
+    const read = t.reads.find((r) => r.name === key.name);
+    if (read?.steps.length) lines.push(`${key.name} ${didWhat(read, t.street)}.`);
   }
-  if (strength.someoneBeatsYou !== undefined) {
-    const n = strength.opponents.length;
-    parts.push(`With ${n} players in, someone has you beaten about ${timesIn(strength.someoneBeatsYou)}. Every extra player makes it likelier one of them has something.`);
+
+  // 4. Cards that help, when you're behind.
+  const left = t.context?.board.length ?? 0;
+  if (beaten >= 0.35 && strength.helps && left < 5) {
+    const n = strength.helps.cards.length;
+    if (n === 0) lines.push("Few cards help you: you need to improve a lot.");
+    else if (strength.helps.text) {
+      const c = outsChance(n, left);
+      lines.push(`Cards that help: ${strength.helps.text} (${n} card${n > 1 ? "s" : ""}) would probably put you ahead. That's about ${timesIn(c.next)} on the next card.`);
+    }
   }
-  return parts.join(" ");
+
+  // 5. Ahead but they can catch up.
+  if (beaten < 0.5 && key.vs.catchUp && key.vs.catchUp.share >= 0.1 && left < 5) {
+    lines.push(`Careful: some hands you beat now can catch up on the next card, like ${[...new Set(key.vs.catchUp.examples.map(drawText))].slice(0, 2).join(" or ")}.`);
+  }
+  return lines.join("\n");
 }
 
 const n0p = (x: number) => Math.round(x).toLocaleString("en-GB");
@@ -557,7 +620,8 @@ const PURPOSE_NOUN: Partial<Record<PurposeResult["purpose"], string>> = {
   bluff: "a bluff",
   trap: "a trap",
   "pot-control": "pot control",
-  "give-up": "giving up on this pot",
+  "free-card": "taking a free card",
+  "give-up": "giving up on this pot unless you improve",
 };
 
 const VERB_ING: Record<string, string> = { fold: "Folding", check: "Checking", call: "Calling", bet: "Betting", raise: "Raising", "all-in": "Going all-in" };
@@ -571,15 +635,16 @@ function whyText(t: Thought, tookLabel: string, best: string, verdict: PlainVerd
   const noun = PURPOSE_NOUN[right.purpose];
   let text = noun ? `${verb} here is ${noun}. ${right.reason}` : right.reason;
   if (vs) {
-    const ex = (xs: string[]) => xs.slice(0, 2).join(" and ");
+    const ex = (xs: string[]) => [...new Set(xs.map(ranksOnly))].slice(0, 2).join(" and ");
+    const beatsEx = vs.beatsBy.slice(0, 2).map((g) => (g.examples[0] ? `${g.label} (${g.examples[0]})` : g.label));
     if (right.purpose === "value" && vs.youBeat.examples.length) text += ` Hands like ${ex(vs.youBeat.examples)} can call, and you beat them.`;
     else if ((right.purpose === "bluff" || right.purpose === "semi-bluff") && vs.beatsYou.examples.length && vs.beatsYou.share >= 0.1)
-      text += ` It works when hands like ${ex(vs.beatsYou.examples)}, which beat you, fold.`;
+      text += ` It works when hands that beat you, like ${listAnd(beatsEx)}, fold.`;
     else if (right.purpose === "c-bet") {
       const missed = vs.ladder.find((r) => r.key === "nothing" && r.share >= 0.1);
       if (missed?.examples.length) text += ` Their hands that missed, like ${ex(missed.examples)}, usually fold.`;
-    } else if (right.purpose === "pot-control" && vs.beatsYou.examples.length) text += ` If you bet, hands like ${ex(vs.beatsYou.examples)} call, and they beat you.`;
-    else if (right.purpose === "fold" && vs.beatsYou.examples.length && vs.beatsYou.share >= 0.3) text += ` Their betting points to hands like ${ex(vs.beatsYou.examples)}.`;
+    } else if ((right.purpose === "pot-control" || right.purpose === "free-card") && beatsEx.length) text += ` If you bet, hands like ${listAnd(beatsEx)} call, and they beat you.`;
+    else if (right.purpose === "fold" && beatsEx.length && vs.beatsYou.share >= 0.3) text += ` Their betting points to hands like ${listAnd(beatsEx)}.`;
   }
   // You had the wrong idea: name what your play was, so the difference is clear.
   if (verdict !== "good" && verdict !== "close" && purpose.mine.purpose !== purpose.best.purpose) {
