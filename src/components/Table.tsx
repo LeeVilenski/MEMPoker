@@ -25,6 +25,8 @@ interface Props {
   highlightId?: string | null;
   /** Plain seat names ("Dealer", "Big blind"…) instead of BTN/BB/UTG. */
   simple?: boolean;
+  /** Tournaments: a tag on a seat for a player who just sat down or just busted. */
+  marks?: Record<string, { kind: "new" | "out"; text: string }>;
 }
 
 /** What a player holds right now: "AKs" preflop, "Pair of Kings + flush draw" after the flop. */
@@ -57,7 +59,7 @@ function lastActions(hand: HandState): Record<string, SeatAction> {
 
 const fmt = (n: number) => n.toLocaleString();
 
-export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, highlightId, simple }: Props) {
+export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, highlightId, simple, marks }: Props) {
   const n = hand.players.length;
   const heroIdx = Math.max(0, hand.players.findIndex((p) => p.id === heroId));
   const acting = highlightId !== undefined ? highlightId : hand.toAct !== null ? hand.players[hand.toAct].id : null;
@@ -114,7 +116,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
         return (
           <div key={p.id}>
             <div
-              className={`pseat ${isHero ? "hero" : ""} ${acting === p.id ? "acting" : ""} ${p.folded ? "folded" : ""} ${action?.kind === "raise" ? "raised" : ""} ${hand.isComplete && winners.has(p.id) ? "winner" : ""}`}
+              className={`pseat ${isHero ? "hero" : ""} ${acting === p.id ? "acting" : ""} ${p.folded ? "folded" : ""} ${action?.kind === "raise" ? "raised" : ""} ${hand.isComplete && winners.has(p.id) ? "winner" : ""} ${marks?.[p.id] ? `marked-${marks[p.id].kind}` : ""}`}
               style={{ left: `${seat.x}%`, top: `${seat.y}%` }}
             >
               <div className={`pcards ${showCards ? "" : "mucked"}`}>
@@ -126,6 +128,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
                 <div className={`phand ${isHero ? "mine" : ""}`}>{handLabel(p.holeCards, hand.board)}</div>
               )}
               <div className="pinfo">
+                {marks?.[p.id] && <div className={`pmark ${marks[p.id].kind}`}>{marks[p.id].text}</div>}
                 <div className="pname">
                   <span className="pname-text" title={p.name}>
                     {p.name.includes(" ") ? (

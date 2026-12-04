@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { completeRound, createTournament, dayOf, heroAlive, levelsLeftToday, levelsPerDayFor, startNextDay } from "./field";
+import { tableChangesFor } from "@/game/session";
+import { startHand } from "@/engine/game";
+
+const base = { field: 180, tableSize: 9, startingStack: 20000, speed: "standard" as const, buyIn: 100, mix: "mixed" as const, handsPerLevel: 3, levelsPerDay: 2 };
+
+describe("multi-day events", () => {
+  it("a two-hour level of 24 hands makes a five-level day, like the Main Event", () => {
+    expect(levelsPerDayFor(24)).toBe(5);
+    expect(levelsPerDayFor(12)).toBe(10);
+  });
+
+  it("stops at the end of a day with your bagged stack, then carries on", () => {
+    let t = createTournament({ ...base, seed: "days" });
+    expect(dayOf(t)).toBe(1);
+    expect(levelsLeftToday(t)).toBe(2);
+    while (!t.dayBreak && heroAlive(t)) t = completeRound(t, null);
+    expect(heroAlive(t)).toBe(true);
+    expect(t.round).toBe(6);
+    expect(t.dayBreak).toMatchObject({ day: 1, startRemaining: 180, remaining: t.remaining, stack: t.entrants[t.heroId].stack });
+    expect(t.dayBreak!.rank).toBeGreaterThan(0);
+    expect(dayOf(t)).toBe(2);
+    const next = startNextDay(t);
+    expect(next.dayBreak).toBeUndefined();
+    expect(next.dayStartRemaining).toBe(t.remaining);
+    expect(next.feed.at(-1)!.text).toMatch(/^Day 2 begins/);
+  });
+
+  it("single-sitting tournaments have no days", () => {
+    let t = createTournament({ ...base, levelsPerDay: undefined, seed: "nodays" });
+    for (let i = 0; i < 8; i++) t = completeRound(t, null);
+    expect(t.dayBreak).toBeUndefined();
+    expect(levelsLeftToday(t)).toBeUndefined();
+  });
+});
+
+describe("table changes", () => {
+  it("names who busted, who moved and who sat down", () => {
+    const t = createTournament({ ...base, seed: "moves" });
+    const ids = t.tables[t.entrants[t.heroId].tableId].seats.filter((x): x is string => !!x);
+    const prev = startHand({ matchSeed: "m", handNumber: 1, smallBlind: 100, bigBlind: 200, ante: 0, buttonIndex: 0, players: ids.map((id) => ({ id, name: t.entrants[id].name, stack: 20000, isHuman: id === t.heroId })) });
+    const [out, moved] = ids.filter((id) => id !== t.heroId);
+    t.entrants[out].place = 170;
+    const stranger = Object.keys(t.entrants).find((id) => !ids.includes(id))!;
+    const next = [...ids.filter((id) => id !== out && id !== moved), stranger];
+    const c = tableChangesFor(t, prev, next, 2, t.entrants[t.heroId].tableId)!;
+    expect(c.busted).toEqual([{ id: out, name: t.entrants[out].name, place: 170 }]);
+    expect(c.movedAway.map((m) => m.id)).toEqual([moved]);
+    expect(c.joined.map((j) => j.id)).toEqual([stranger]);
+    expect(c.newTable).toBe(false);
+    expect(tableChangesFor(t, prev, ids, 2, t.entrants[t.heroId].tableId)).toBeUndefined();
+  });
+});

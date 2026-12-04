@@ -1066,3 +1066,34 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 .game-tab-panel.play-panel .hand-helper { max-height: min(30vh, 300px); overflow-y: auto; overscroll-behavior: contain; padding-top: 0; }
 .game-tab-panel.play-panel .hand-helper .hh-head { position: sticky; top: 0; z-index: 1; padding: 8px 0 4px; background: #11251c; }
 .game-tab-panel.play-panel .hand-helper.off { max-height: none; overflow: visible; }
+
+/* ---------- Tournament: people leaving and joining, end of day ---------- */
+.pmark { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); padding: 1px 7px; border-radius: 999px; font-size: .62rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; z-index: 4; }
+.pmark.new { background: #7cc4ff; color: #0d1f17; animation: pmark-pop .5s ease-out 1; }
+.pmark.out { background: var(--bad); color: #fff; animation: pmark-pop .5s ease-out 1; }
+.pinfo { position: relative; }
+.pseat.marked-new .pinfo { border-color: #7cc4ff; animation: seat-arrive 1.4s ease-out 1; }
+.pseat.marked-out { opacity: .55; filter: grayscale(.7); transition: opacity .6s, filter .6s; }
+.pseat.marked-out .pcards { opacity: .3; }
+@keyframes pmark-pop { from { transform: translateX(-50%) scale(.4); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+@keyframes seat-arrive { 0% { box-shadow: 0 0 0 0 rgba(124,196,255,.9); transform: translateY(-14px); opacity: 0; } 40% { opacity: 1; transform: none; } 100% { box-shadow: 0 0 0 14px rgba(124,196,255,0); } }
+.table-news { display: flex; align-items: flex-start; gap: 8px; margin: 0 auto 6px; max-width: 760px; padding: 6px 10px; border-radius: 10px; background: rgba(124,196,255,.08); border: 1px solid rgba(124,196,255,.25); font-size: .84rem; }
+.table-news ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; flex: 1; }
+.table-news li { animation: news-in .4s ease-out both; }
+.table-news li.out { color: #ffb4a8; }
+.table-news li.in { color: #9fd3ff; }
+.table-news button.ghost { background: transparent; border: 0; color: var(--muted); padding: 0 4px; }
+@keyframes news-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.tbar-day { color: #e8c15a; }
+.day-end { display: grid; gap: 8px; justify-items: center; text-align: center; max-width: 560px; margin: 4px auto; padding: 16px 18px; border-radius: 14px; background: linear-gradient(180deg, rgba(232,193,90,.12), rgba(0,0,0,.25)); border: 1px solid rgba(232,193,90,.4); animation: news-in .5s ease-out both; }
+.day-end h3 { margin: 0; font-size: 1.3rem; color: var(--gold); }
+.day-end p { margin: 0; }
+.day-end-bag { font-size: 2.4rem; animation: bag-drop .8s cubic-bezier(.3,1.6,.5,1) 1; }
+@keyframes bag-drop { from { transform: translateY(-30px) scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+.day-end-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; margin: 4px 0; width: 100%; }
+.day-end-stats > div { padding: 6px 8px; border-radius: 8px; background: rgba(0,0,0,.25); }
+.day-end-stats dt { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; }
+.day-end-stats dd { margin: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .pmark, .pseat.marked-new .pinfo, .table-news li, .day-end, .day-end-bag { animation: none; }
+}

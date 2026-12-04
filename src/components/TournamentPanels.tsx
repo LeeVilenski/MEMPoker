@@ -3,6 +3,8 @@
 import {
   averageStack,
   currentLevel,
+  dayOf,
+  levelsLeftToday,
   formatMoney as fmt,
   heroAlive,
   levelHands,
@@ -12,6 +14,7 @@ import {
   type TournamentState,
 } from "@/tournament/field";
 import { mRatio, zoneFor } from "@/tournament/structure";
+import type { TableChanges } from "@/game/session";
 
 const k = (x: number) => (x >= 1e6 ? `${(x / 1e6).toFixed(1)}m` : x >= 1e4 ? `${(x / 1e3).toFixed(1)}k` : x.toLocaleString());
 
@@ -32,6 +35,11 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
       {heroAlive(t) && <span>You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
       <span className={`zone ${zone.zone}`} title={zone.advice}>M {m.toFixed(1)}</span>
       <span className="tbar-next">Next level in {handsLeft}</span>
+      {t.config.levelsPerDay && (
+        <span className="tbar-day" title="Live events play over several days: after the last level of the day everyone bags their chips">
+          {t.dayBreak ? `End of Day ${t.dayBreak.day}` : `Day ${dayOf(t)} · ${levelsLeftToday(t) === 1 ? "last level today" : `${levelsLeftToday(t)} levels left today`}`}
+        </span>
+      )}
       {t.handForHand && <span className="tbar-alert" title="Every table plays one hand at a time until the bubble bursts">⏱ Hand-for-hand</span>}
       {heroAlive(t) && toMoney > 0 && toMoney <= Math.max(3, Math.round(paid * 0.1)) && (
         <span className="tbar-alert" title="Calls risking your stack need more equity now">🫧 Bubble · {toMoney} to money</span>
@@ -174,6 +182,60 @@ export function TournamentResult({
       <button className="small" onClick={onNew}>
         New tournament
       </button>
+    </div>
+  );
+}
+
+const placeText = (n: number) => ordinal(n).replace(/^(\d+)/, (d) => Number(d).toLocaleString());
+
+/** Who left and who sat down at your table since the last hand. */
+export function TableNews({ changes, onClose }: { changes: TableChanges; onClose: () => void }) {
+  const items: { icon: string; text: string; kind: string }[] = [];
+  if (changes.newTable) items.push({ icon: "🔀", text: "Your table broke up: you've been moved to a new table. New faces, new reads.", kind: "move" });
+  const busted = [...changes.busted].sort((a, b) => b.place - a.place);
+  const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
+  // One line each for a couple of players; a busy table gets one line for the lot.
+  if (busted.length > 2) items.push({ icon: "💥", text: `${busted.length} players are out: ${list(busted.map((b) => `${b.name} (${placeText(b.place)})`))}`, kind: "out" });
+  else for (const b of busted) items.push({ icon: "💥", text: `${b.name} is out in ${placeText(b.place)}`, kind: "out" });
+  for (const m of changes.movedAway) items.push({ icon: "🚶", text: `${m.name} is moved to another table to balance the tables`, kind: "move" });
+  const empty = changes.busted.length || changes.movedAway.length;
+  if (changes.joined.length > 2) items.push({ icon: "🪑", text: `${changes.joined.length} new players sit down: ${list(changes.joined.map((j) => j.name))}`, kind: "in" });
+  else for (const j of changes.joined) items.push({ icon: "🪑", text: `${j.name} sits down${empty ? " in an empty seat" : ""}`, kind: "in" });
+  return (
+    <div className="table-news" role="status">
+      <ul>
+        {items.map((x, i) => (
+          <li key={i} className={x.kind} style={{ animationDelay: `${i * 120}ms` }}>
+            <span aria-hidden="true">{x.icon}</span> {x.text}
+          </li>
+        ))}
+      </ul>
+      <button className="small ghost" onClick={onClose} aria-label="Dismiss">✕</button>
+    </div>
+  );
+}
+
+/** The end of a playing day: bag your chips and come back tomorrow. */
+export function DayEnd({ t, onNextDay }: { t: TournamentState; onNextDay: () => void }) {
+  const d = t.dayBreak!;
+  const lv = currentLevel(t);
+  const bustedToday = d.startRemaining - d.remaining;
+  const bb = d.stack / lv.bb;
+  return (
+    <div className="day-end" role="dialog" aria-label={`End of Day ${d.day}`}>
+      <div className="day-end-bag" aria-hidden="true">💰</div>
+      <h3>End of Day {d.day}</h3>
+      <p className="muted">Play stops for the night. Everyone counts their chips into a bag, writes the number on it, and seals it for tomorrow.</p>
+      <dl className="day-end-stats">
+        <div><dt>You bag</dt><dd><b>{d.stack.toLocaleString()}</b> chips</dd></div>
+        <div><dt>Chip counts</dt><dd>{placeText(d.rank)} of {d.remaining.toLocaleString()}</dd></div>
+        <div><dt>Average stack</dt><dd>{Math.round(d.average).toLocaleString()} ({d.stack >= d.average ? `you're ${(d.stack / d.average).toFixed(1)}× average` : `you're at ${Math.round((d.stack / d.average) * 100)}% of average`})</dd></div>
+        <div><dt>Out today</dt><dd>{bustedToday.toLocaleString()} players</dd></div>
+      </dl>
+      <p>
+        Day {d.day + 1} starts at <b>level {lv.level}</b>: blinds {lv.sb.toLocaleString()}/{lv.bb.toLocaleString()}, ante {lv.ante.toLocaleString()}. Your stack is {bb.toFixed(0)} big blinds there.
+      </p>
+      <button onClick={onNextDay}>Start Day {d.day + 1}</button>
     </div>
   );
 }

@@ -6,7 +6,7 @@ import type { Thought } from "@/ai/rangeBot";
 import { prettyCard } from "@/engine/cards";
 import { helpSplit, HERO_ID, heroBust, tournamentSeats } from "@/game/session";
 import { formatMoney, heroAlive, levelHands, ordinal } from "@/tournament/field";
-import { TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
+import { DayEnd, TableNews, TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
 import { useSession } from "@/game/useSession";
 import { download, exportJson, exportText } from "@/lib/export";
 import { Controls } from "./Controls";
@@ -102,6 +102,17 @@ export default function Game() {
   const hand = session.hand;
   const t = session.tournament;
   const seats = tSeats ?? session.seats;
+  // Tournaments: tag seats with who just sat down, and, once the round is done, who busted this hand.
+  const seatMarks: Record<string, { kind: "new" | "out"; text: string }> = {};
+  if (t) {
+    if (session.tableChanges?.handNumber === hand.config.handNumber && !hand.isComplete)
+      for (const j of session.tableChanges.joined) seatMarks[j.id] = { kind: "new", text: "New" };
+    if (hand.isComplete && !session.roundPending)
+      for (const p of hand.players) {
+        const place = t.entrants[p.id]?.place;
+        if (place !== undefined && p.id !== HERO_ID) seatMarks[p.id] = { kind: "out", text: `Out · ${ordinal(place).replace(/^(\d+)/, (d) => Number(d).toLocaleString())}` };
+      }
+  }
   const thoughtsFor = (n: number): Record<number, Thought> => session.thoughts[n] ?? {};
   const actor = hand.toAct !== null ? hand.players[hand.toAct] : null;
   const hero = hand.players.find((p) => p.id === HERO_ID)!;
@@ -185,7 +196,11 @@ export default function Game() {
       {mainTab === "play" && (
         <section className="game-tab-panel play-panel" role="tabpanel">
           {t && <TournamentBar t={t} heroStack={t.entrants[HERO_ID].stack} />}
+          {t && session.tableChanges?.handNumber === hand.config.handNumber && !hand.isComplete && (
+            <TableNews changes={session.tableChanges} onClose={g.dismissTableNews} />
+          )}
           <Table
+            marks={seatMarks}
             hand={hand}
             heroId={HERO_ID}
             seats={seats}
@@ -207,6 +222,11 @@ export default function Game() {
                 {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
                 <p className="muted waiting">The other {Math.max(0, t.tables.length - 1).toLocaleString()} tables are finishing their hands…</p>
               </div>
+            ) : t && hand.isComplete && t.dayBreak && heroAlive(t) ? (
+              <>
+                {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
+                <DayEnd t={t} onNextDay={g.nextDay} />
+              </>
             ) : t && hand.isComplete && (!heroAlive(t) || t.finished) ? (
               <>
                 {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}

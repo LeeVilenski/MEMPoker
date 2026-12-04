@@ -28,6 +28,11 @@ export interface TournamentConfig {
   paid?: number;
   /** Overrides the structure's hands per level. */
   handsPerLevel?: number;
+  /**
+   * Live events play over several days: after this many levels everyone bags
+   * their chips and comes back tomorrow. Unset for one-sitting tournaments.
+   */
+  levelsPerDay?: number;
 }
 
 export interface Entrant {
@@ -81,6 +86,50 @@ export interface TournamentState {
   levelUpNext?: boolean;
   /** Hand-for-hand play on the money bubble: every table plays one hand at a time. */
   handForHand?: boolean;
+  /** Set at the end of a playing day (multi-day events) until you start the next day. */
+  dayBreak?: DayBreak;
+  /** Players left when the current day started. */
+  dayStartRemaining?: number;
+}
+
+export interface DayBreak {
+  /** The day that just finished (1 = Day 1). */
+  day: number;
+  /** Players left when it started, and now. */
+  startRemaining: number;
+  remaining: number;
+  /** Your bagged stack and place in the chip counts. */
+  stack: number;
+  rank: number;
+  average: number;
+}
+
+/** Which day of a multi-day event it is (1 for single-day tournaments). */
+export function dayOf(t: Pick<TournamentState, "config" | "levelIndex">): number {
+  const per = t.config.levelsPerDay;
+  return per ? Math.floor(t.levelIndex / per) + 1 : 1;
+}
+
+/** Levels left in today's play, or undefined for single-day tournaments. */
+export function levelsLeftToday(t: Pick<TournamentState, "config" | "levelIndex">): number | undefined {
+  const per = t.config.levelsPerDay;
+  return per ? per - (t.levelIndex % per) : undefined;
+}
+
+/** Live play: about ten hours a day. Levels per day for an event with this many hands per two-hour level-equivalent. */
+export function levelsPerDayFor(handsPerLevel: number): number {
+  // 24 hands ≈ a 2-hour level (see presets), so a 10-hour day is about 120 hands.
+  return Math.max(1, Math.round(120 / handsPerLevel));
+}
+
+/** Come back tomorrow: clear the day break so dealing can continue. */
+export function startNextDay(prev: TournamentState): TournamentState {
+  if (!prev.dayBreak) return prev;
+  const t = structuredClone(prev);
+  t.dayBreak = undefined;
+  t.dayStartRemaining = t.remaining;
+  t.feed.push({ hand: t.round, kind: "info", text: `Day ${dayOf(t)} begins: ${t.remaining.toLocaleString()} players return.` });
+  return t;
 }
 
 const FIRST = ["Dave", "Priya", "Marco", "Sian", "Kofi", "Hannah", "Tomasz", "Aisha", "Gareth", "Mei", "Olu", "Bex", "Rhys", "Nina", "Callum", "Yusuf", "Jess", "Arjun", "Leah", "Sam", "Ines", "Femi", "Kate", "Luis", "Zara", "Owen", "Chloe", "Raj", "Ellie", "Ben", "Ana", "Jamal", "Grace", "Mo", "Freya", "Dan", "Lena", "Tariq", "Holly", "Ivan", "Amir", "Beth", "Carlos", "Dina", "Eli", "Fatima", "Gus", "Hana", "Isaac", "Jo", "Kai", "Lola", "Max", "Noor", "Oscar", "Pia", "Quinn", "Rosa", "Seb", "Tess", "Uma", "Vik", "Wren", "Xavi", "Yara", "Zack", "Alba", "Bruno", "Cleo", "Dev", "Elsa", "Finn", "Gia", "Hugo", "Ida", "Jack", "Kira", "Leo", "Mara", "Ned", "Ola", "Paul", "Rae", "Sol", "Theo", "Una", "Vera", "Will", "Yuki", "Ziggy", "Abe", "Bea", "Cal", "Dot", "Emi", "Flo", "Gil", "Hal", "Ivy", "Joy"];
@@ -407,6 +456,20 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
     t.levelIndex++;
     t.handsAtLevel = 0;
     const lv = currentLevel(t);
+    const per = t.config.levelsPerDay;
+    // End of a playing day: bag and tag. The final table plays to a finish.
+    if (per && t.levelIndex % per === 0 && heroAlive(t) && t.tables.length > 1) {
+      const rank = standings(t).findIndex((e) => e.id === t.heroId) + 1;
+      t.dayBreak = {
+        day: t.levelIndex / per,
+        startRemaining: t.dayStartRemaining ?? t.config.field,
+        remaining: t.remaining,
+        stack: t.entrants[t.heroId].stack,
+        rank,
+        average: averageStack(t),
+      };
+      t.feed.push({ hand: t.round, kind: "info", text: `End of Day ${t.dayBreak.day}: ${t.remaining.toLocaleString()} players bag their chips.` });
+    }
     t.feed.push({ hand: t.round, kind: "level", text: `Level ${lv.level}: blinds ${lv.sb.toLocaleString()}/${lv.bb.toLocaleString()}, ante ${lv.ante.toLocaleString()}` });
   }
   t.history.push({ hand: t.round, stack: t.entrants[t.heroId].stack, avg: averageStack(t), left: t.remaining, level: currentLevel(t).level });
