@@ -1097,3 +1097,15 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 @media (prefers-reduced-motion: reduce) {
   .pmark, .pseat.marked-new .pinfo, .table-news li, .day-end, .day-end-bag { animation: none; }
 }
+
+
+/* Saved, unlisted tournament history pages */
+.history-page { max-width: 1100px; }
+.history-back { text-decoration: none; }
+.history-summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: 1rem 0; }
+.history-summary h2 { margin: 0 0 .35rem; }
+.history-document { margin-top: 1rem; }
+.history-document pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: .9rem; line-height: 1.65; color: var(--text, inherit); }
+.history-footnote { margin: .8rem .2rem; }
+.history-saved { margin: .8rem 0 0; overflow-wrap: anywhere; }
+.history-saved a { color: var(--accent, #8bd3a8); }
