@@ -42,6 +42,44 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
     ];
   }, [hand, legal, pot, step]);
 
+  useEffect(() => {
+    if (!legal) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (
+        target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+      )) return;
+
+      switch (event.key.toLowerCase()) {
+        case "f":
+          if (legal.canFold) { event.preventDefault(); onAct({ type: "fold" }); }
+          break;
+        case "x":
+          if (legal.canCheck) { event.preventDefault(); onAct({ type: "check" }); }
+          break;
+        case "c":
+          if (legal.canCall) { event.preventDefault(); onAct({ type: "call" }); }
+          break;
+        case "r":
+          if (legal.canBet || legal.canRaise) {
+            event.preventDefault();
+            onAct({ type: legal.canBet ? "bet" : "raise", to: betTo });
+          }
+          break;
+        case "a":
+          if (legal.canBet || legal.canRaise) {
+            event.preventDefault();
+            onAct({ type: legal.canBet ? "bet" : "raise", to: legal.maxTo });
+          }
+          break;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [legal, betTo, onAct]);
+
   if (!legal) return null;
   const aggressive = legal.canBet || legal.canRaise;
   const betFraction = aggressive ? (betTo - hand.currentBet) / Math.max(1, pot + legal.callAmount) : 0;
@@ -51,14 +89,14 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
       <div className="row">
         {legal.canFold && (
           <button className="fold" onClick={() => onAct({ type: "fold" })}>
-            Fold
+            Fold <kbd className="action-key">F</kbd>
           </button>
         )}
-        {legal.canCheck && <button onClick={() => onAct({ type: "check" })}>Check</button>}
-        {legal.canCall && <button onClick={() => onAct({ type: "call" })}>Call {legal.callAmount}</button>}
+        {legal.canCheck && <button onClick={() => onAct({ type: "check" })}>Check <kbd className="action-key">X</kbd></button>}
+        {legal.canCall && <button onClick={() => onAct({ type: "call" })}>Call {legal.callAmount} <kbd className="action-key">C</kbd></button>}
         {aggressive && (
           <button className="raise" onClick={() => onAct({ type: legal.canBet ? "bet" : "raise", to: betTo })}>
-            {betTo >= legal.maxTo ? "All-in" : legal.canBet ? "Bet" : "Raise to"} {betTo}
+            {betTo >= legal.maxTo ? "All-in" : legal.canBet ? "Bet" : "Raise to"} {betTo} <kbd className="action-key">R</kbd>
           </button>
         )}
       </div>
@@ -81,6 +119,7 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
             onChange={(e) => setBetTo(Number(e.target.value))}
             aria-label="Bet size"
           />
+          <p className="muted tiny keyboard-hint">Press <kbd className="action-key">A</kbd> to move all-in.</p>
         </>
       )}
       <p className="muted hint">
