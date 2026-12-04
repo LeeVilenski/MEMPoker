@@ -44,11 +44,17 @@ export function CoachCard({ d, showStreet = false, compact = false }: { d: Decis
         {handFirst && handRow}
         {!(compact && handFirst) && (
           <div>
-            <dt><span aria-hidden="true">👀</span> The table</dt>
+            <dt><span aria-hidden="true">👀</span> What to notice</dt>
             <dd>{c.table}</dd>
           </div>
         )}
         {!handFirst && !compact && handRow}
+        {c.why && (
+          <div className="cc-why">
+            <dt><span aria-hidden="true">🧠</span> Why this choice?</dt>
+            <dd>{c.why}</dd>
+          </div>
+        )}
         {c.image && !compact && (
           <div className="cc-image">
             <dt><span aria-hidden="true">🎭</span> How you look</dt>
@@ -56,10 +62,10 @@ export function CoachCard({ d, showStreet = false, compact = false }: { d: Decis
           </div>
         )}
         {c.maths && (
-          <div className="cc-maths">
-            <dt><span aria-hidden="true">🧮</span> The maths</dt>
+          <details className="cc-maths">
+            <summary>Show the poker maths</summary>
             <dd>{c.maths}</dd>
-          </div>
+          </details>
         )}
         <div className="cc-tip">
           <dt><span aria-hidden="true">💡</span> Next time</dt>
