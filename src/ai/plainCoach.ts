@@ -415,6 +415,33 @@ export function plainCoaching(
   return { ...c, ...(strength && { strength }), ...(ladder && { ladder }), ...(price && { price }), ...(why && { why }) };
 }
 
+/**
+ * The concrete rows for a decision you haven't made yet (the live hand
+ * helper): how strong your hand is, what they likely have, the price, and,
+ * when asked, why the best play is best.
+ */
+export function liveRows(
+  t: Thought,
+  strength: StrengthContext | undefined,
+  best?: { label: string; purpose?: PurposeResult },
+): Pick<PlainCoaching, "strength" | "ladder" | "price" | "why" | "table"> {
+  const key = keyOf(strength);
+  const table = tableLine(t, strength).line;
+  const out: Pick<PlainCoaching, "strength" | "ladder" | "price" | "why" | "table"> = { table };
+  const st = strengthText(strength, t);
+  if (st) out.strength = st;
+  if (key?.vs) out.ladder = { name: key.name, rungs: key.vs.ladder };
+  // Facing a bet the price is the same whatever you choose; otherwise it's about the suggested bet.
+  const facing = (t.context?.callAmount ?? 0) > 0;
+  const price = facing || best ? priceText(t, best?.label ?? "", best?.label ?? "", "good", best?.purpose ? { mine: best.purpose, best: best.purpose } : undefined) : undefined;
+  if (price) out.price = price;
+  if (best?.purpose) {
+    const why = whyText(t, best.label, best.label, "good", { mine: best.purpose, best: best.purpose }, key?.vs);
+    if (why) out.why = why;
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Hands, prices and reasons: the concrete rows
 // ---------------------------------------------------------------------------

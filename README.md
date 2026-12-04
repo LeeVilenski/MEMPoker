@@ -11,6 +11,8 @@ See [PLAN.md](PLAN.md) for the full project plan.
 - [x] **Phase 3: Review.** Coach verdicts on every decision you make, a step-through replay of each hand with range/equity/EV charts, and session export (text for AI analysis, or JSON)
 - [x] **Phase 4: Personalities and learning.** Five bot styles; a tracker that learns every player's tendencies from public information and feeds them back into how the bots (and the coach) read them
 - [x] **Phase 5: Full ring.** Choose 2–9 players; mobile oval table with HUD stats, last-action labels and dealer button
+- [x] **Beginner coach.** Every decision after the flop shows how your hand stacks up against the hands each opponent would play that way (with real example hands), bet sizes as a share of the pot, the price to call, and why the best play is best (value bet, bluff, semi-bluff, continuation bet…). See [docs/COACH_REDESIGN.md](docs/COACH_REDESIGN.md)
+- [x] **Live hand helper.** On your turn: hand strength and the price, or hand strength plus the coach's suggested play. Toggle it any time (Off / Strength / + Suggestion); it uses only what you can see. Your stats compare mistakes with and without help
 - [x] **Tournament mode.** Rising blinds with big-blind antes, no rebuys, payouts and ICM. Fields from 2 to 2,000: you play your table, the rest of the field is simulated hand by hand (tables break, players move, the bubble bursts)
 
 ## Running it
@@ -38,6 +40,9 @@ npm test         # engine + bot tests
 | `src/ai/equity.ts` | Monte Carlo equity vs weighted ranges (multiway) |
 | `src/ai/rangeBot.ts` | The bot: equity, fold equity, EV per option, seeded mixing, reasoning |
 | `src/ai/coach.ts` | Reviews your decisions from your seat after each hand |
+| `src/ai/handVsRange.ts` | Your hand vs an opponent's likely hands: beats you / you beat, example hands, draws, outs, the hand ladder |
+| `src/ai/betPurpose.ts` | Why a play: value bet, bluff, semi-bluff, c-bet, protection, trap, pot control, price |
+| `src/ai/assist.ts` | The live hand helper (your public view only) |
 | `src/lib/export.ts` | Session export (readable text for AI analysis, and JSON) |
 | `src/ai/profiles.ts` | Bot personalities and how to beat each one |
 | `src/ai/tracker.ts` | Learns VPIP/PFR/aggression/fold-to-bet/showdown bluffs → opponent models |

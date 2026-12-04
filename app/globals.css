@@ -1019,3 +1019,20 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
   .cc-rung { grid-template-columns: 1fr 70px; }
   .cc-rung-ex { grid-column: 1 / -1; margin-top: -2px; }
 }
+
+/* ---------- Live hand helper ---------- */
+.hand-helper { display: grid; gap: 6px; padding: 9px 12px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,.1); border-left: 4px solid #7cc4ff; border-radius: 10px; background: rgba(124,196,255,.06); text-align: left; font-size: .88rem; line-height: 1.45; font-variant-emoji: text; }
+.hand-helper.off { padding: 6px 12px; border-left-color: rgba(255,255,255,.2); background: transparent; }
+.hand-helper p { margin: 0; }
+.hh-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.hh-head b { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: #9fd3ff; }
+.helper-toggle { display: inline-flex; gap: 4px; }
+.helper-toggle button.on { background: #7cc4ff; color: #0d1f17; border-color: #7cc4ff; }
+.hh-you { font-weight: 600; }
+.hh-suggest { display: grid; gap: 4px; padding: 7px 9px; border-radius: 8px; background: rgba(232,193,90,.1); }
+.hh-suggest-label { color: var(--gold); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.hh-purpose { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: rgba(232,193,90,.2); color: var(--gold); font-size: .72rem; font-weight: 700; }
+.hand-helper .cc-more > p { margin-top: 6px; }
+.presets > button.preset { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.presets > button.preset small { font-size: .66rem; opacity: .75; font-variant-numeric: tabular-nums; }
+.presets > button.preset.on { outline: 2px solid var(--gold); }

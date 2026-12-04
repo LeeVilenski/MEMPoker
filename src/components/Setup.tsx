@@ -287,6 +287,20 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
         onChange={(v) => set("hud", v)}
       />
       <Choice
+        label="Hand helper on your turn"
+        value={s.helper}
+        options={[
+          { value: "strength", label: "Hand strength" },
+          { value: "suggest", label: "Strength + suggestion" },
+          { value: "off", label: "Off" },
+        ]}
+        onChange={(v) => set("helper", v)}
+      />
+      <div className="muted tiny setting-hint">
+        Hand strength shows how your hand stacks up against what they likely have, and the price to call. Add the suggestion to see the
+        coach&apos;s play and why. You can switch it on the table at any time.
+      </div>
+      <Choice
         label="Bot speed"
         value={s.speed}
         options={[

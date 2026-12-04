@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { PROFILES } from "@/ai/profiles";
 import { describeTendencies, type PlayerStats } from "@/ai/tracker";
-import type { SeatInfo } from "@/game/session";
+import type { HelpGroup, SeatInfo } from "@/game/session";
 
 const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "–");
 
@@ -13,12 +13,15 @@ export function StatsPanel({
   heroId,
   tableSize,
   stylesShown,
+  help,
 }: {
   stats: Record<string, PlayerStats>;
   seats: SeatInfo[];
   heroId: string;
   tableSize: number;
   stylesShown: boolean;
+  /** Coached decisions split by hand-helper setting. */
+  help?: { off: HelpGroup; strength: HelpGroup; suggest: HelpGroup };
 }) {
   const [reveal, setReveal] = useState(stylesShown);
   const me = describeTendencies(stats[heroId], tableSize);
@@ -36,6 +39,28 @@ export function StatsPanel({
           ))}
         </ul>
       </details>
+
+      {help && help.strength.hands + help.suggest.hands > 0 && (
+        <details open>
+          <summary>
+            <b>Hand helper</b> · mistakes with and without help
+          </summary>
+          <ul className="steps">
+            {([
+              ["off", "Without help"],
+              ["strength", "With hand strength"],
+              ["suggest", "With suggestions"],
+            ] as const).map(([k, label]) =>
+              help[k].hands ? (
+                <li key={k}>
+                  {label}: {help[k].hands} hand{help[k].hands === 1 ? "" : "s"}, {help[k].mistakes} mistake{help[k].mistakes === 1 ? "" : "s"} in {help[k].decisions} decision{help[k].decisions === 1 ? "" : "s"} ({pct(help[k].mistakes, help[k].decisions)})
+                </li>
+              ) : null,
+            )}
+          </ul>
+          <p className="muted tiny">If your mistakes without help drop over time, the lessons are sticking.</p>
+        </details>
+      )}
 
       <details>
         <summary>

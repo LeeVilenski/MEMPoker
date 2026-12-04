@@ -199,7 +199,7 @@ Before the flop, row 2 becomes "Where your hand ranks" (it already exists as `ch
 
 ## 7. Phases
 
-### Phase A: foundations (no UI change yet)
+### Phase A: foundations (no UI change yet) ✅ done
 - `src/ai/handVsRange.ts`: groups, shares, example combos with suits, outs, multiway combination
 - `src/ai/betPurpose.ts`: purpose classifier
 - `src/ai/plain.ts`: `potFraction()` ("three-quarters of the pot"), `priceSentence()`, an outs helper. Move `potShare()` here from `plainCoach.ts`
@@ -209,13 +209,13 @@ Before the flop, row 2 becomes "Where your hand ranks" (it already exists as `ch
   - draw examples match the board's suit
   - purpose labels on fixed spots (e.g. top pair on a dry board = value; air on a K-high flop after raising first = c-bet)
 
-### Phase B: after-hand coach rewrite
+### Phase B: after-hand coach rewrite ✅ done
 - Add `strength`, `why`, `price` and `examples` fields to `PlainCoaching`. Keep `headline` and `tip`
 - Rewrite `tableLine()` to use example hands, and the `mathsLine()` wording to use pot shares
 - New rows in `CoachCard.tsx`. Mini ladder component in `ReviewViewer` too
 - Update `coachWording.test.ts` / `coachConsistency.test.ts`. Add a check that no plain-mode sentence about an opponent lacks an example hand or a pot share
 
-### Phase C: live "Hand helper" (optional setting)
+### Phase C: live "Hand helper" (optional setting) ✅ done
 - A **Hand helper** toggle with three settings: **Off / Hand strength / Hand strength + suggestion**
   - *Hand strength* shows the ladder, the hands they likely have, and the price, but not what to do. You make the decision and the coach marks it afterwards
   - *Hand strength + suggestion* also shows the best play and its purpose ("Bet ½ pot, for value: worse Jacks call")

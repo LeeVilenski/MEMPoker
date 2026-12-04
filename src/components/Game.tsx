@@ -4,13 +4,14 @@ import { useMemo, useState } from "react";
 import { PROFILES } from "@/ai/profiles";
 import type { Thought } from "@/ai/rangeBot";
 import { prettyCard } from "@/engine/cards";
-import { HERO_ID, heroBust, tournamentSeats } from "@/game/session";
+import { helpSplit, HERO_ID, heroBust, tournamentSeats } from "@/game/session";
 import { formatMoney, heroAlive, levelHands, ordinal } from "@/tournament/field";
 import { TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
 import { useSession } from "@/game/useSession";
 import { download, exportJson, exportText } from "@/lib/export";
 import { Controls } from "./Controls";
 import { CoachCard } from "./CoachCard";
+import { HandHelper, HelperToggle } from "./HandHelper";
 import { HandExport } from "./HandExport";
 import { keyDecision } from "@/ai/coach";
 import { HandLog } from "./HandLog";
@@ -222,7 +223,10 @@ export default function Game() {
                 )}
               </div>
             ) : myTurn ? (
-              <Controls hand={hand} onAct={g.act} step={hand.config.smallBlind} />
+              <>
+                <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />
+                <Controls hand={hand} onAct={g.act} step={hand.config.smallBlind} />
+              </>
             ) : (
               <p className="muted waiting">
                 {hero.folded ? "You folded. Watching the rest of the hand…" : actor ? `${actor.name} is thinking…` : ""}
@@ -239,6 +243,10 @@ export default function Game() {
             <div className="explain-toggle" role="group" aria-label="Explanations">
               <button className={`small ${simple ? "on" : ""}`} onClick={() => g.setExplain("simple")}>Plain English</button>
               <button className={`small ${!simple ? "on" : ""}`} onClick={() => g.setExplain("detailed")}>Detailed</button>
+            </div>
+            <div className="explain-toggle" aria-label="Hand helper on your turn">
+              <span className="muted tiny">Hand helper</span>
+              <HelperToggle mode={session.settings.helper} onChange={g.setHelper} />
             </div>
           </div>
           <HandLog h={hand} thoughts={hand.isComplete ? thoughtsFor(hand.config.handNumber) : {}} review={hand.isComplete ? review : undefined} simple={simple} heroId={HERO_ID} />
@@ -296,7 +304,7 @@ export default function Game() {
         <section className="game-tab-panel" role="tabpanel">
           {t && <TournamentPanel t={t} />}
           <SessionLearningPanel reviews={session.reviews} />
-          <StatsPanel stats={g.stats} seats={t ? seats.filter((x) => hand.players.some((p) => p.id === x.id)) : session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} />
+          <StatsPanel stats={g.stats} seats={t ? seats.filter((x) => hand.players.some((p) => p.id === x.id)) : session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} help={helpSplit(session)} />
         </section>
       )}
 

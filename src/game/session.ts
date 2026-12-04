@@ -49,6 +49,8 @@ export interface Settings {
   eventName: string;
   /** How the coach and bots explain themselves. */
   explain: "simple" | "detailed";
+  /** The live hand helper on your turn: off, hand strength only, or strength plus the suggested play. */
+  helper: "off" | "strength" | "suggest";
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -69,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   handsPerLevel: 0,
   eventName: "",
   explain: "simple",
+  helper: "strength",
 };
 
 export interface SeatInfo {
@@ -97,6 +100,8 @@ export interface Session {
   handRisk?: Record<number, number>;
   /** Tournaments: the rest of the field is still playing this round (runs in the background). */
   roundPending?: boolean;
+  /** Hands where you acted with the hand helper on, and the most help you had ("suggest" beats "strength"). */
+  helped?: Record<number, "strength" | "suggest">;
 }
 
 export function createSession(settings: Settings): Session {
@@ -280,4 +285,32 @@ export function loadSession(): Session | null {
   } catch {
     return null;
   }
+}
+
+export interface HelpGroup {
+  hands: number;
+  decisions: number;
+  /** Decisions the coach marked as a mistake or small mistake. */
+  mistakes: number;
+}
+
+/**
+ * Your coached decisions split by whether the hand helper was on: so you can
+ * see if you're learning (fewer mistakes without help over time), not just
+ * following suggestions.
+ */
+export function helpSplit(s: Pick<Session, "reviews" | "helped">): { off: HelpGroup; strength: HelpGroup; suggest: HelpGroup } {
+  const out = {
+    off: { hands: 0, decisions: 0, mistakes: 0 },
+    strength: { hands: 0, decisions: 0, mistakes: 0 },
+    suggest: { hands: 0, decisions: 0, mistakes: 0 },
+  };
+  for (const [n, r] of Object.entries(s.reviews)) {
+    if (!r.decisions.length) continue;
+    const g = out[s.helped?.[Number(n)] ?? "off"];
+    g.hands++;
+    g.decisions += r.decisions.length;
+    g.mistakes += r.decisions.filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake").length;
+  }
+  return out;
 }

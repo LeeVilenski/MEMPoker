@@ -18,7 +18,7 @@ const STREET: Record<string, string> = {
 };
 
 /** Red for hearts and diamonds, so example hands read like real cards. */
-function Cards({ text }: { text: string }) {
+export function Cards({ text }: { text: string }) {
   const parts = text.split(/((?:10|[2-9AKQJ])[♣♦♥♠])/g);
   return (
     <>

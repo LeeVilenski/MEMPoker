@@ -1,0 +1,119 @@
+/**
+ * The live hand helper: while it's your turn, how strong your hand is
+ * against what the others likely have, what calling costs, and (if you ask
+ * for it) the play the coach would make and why.
+ *
+ * Fair play: it only ever gets your public view, the same information you
+ * have at the table: your own cards, the board and the betting. It never
+ * sees anyone else's cards or the deck.
+ */
+import type { PlayerAction, PublicHandState } from "@/engine/types";
+import type { PurposeResult } from "./betPurpose";
+import { purposes, strengthReport } from "./coach";
+import type { OpponentModel } from "./likelihood";
+import { chance, handName, plainHolding, potShare } from "./plain";
+import { liveRows } from "./plainCoach";
+import type { LadderRung } from "./handVsRange";
+import { createRangeBot, SOLID_REG, type OptionEval } from "./rangeBot";
+
+export type HelperMode = "off" | "strength" | "suggest";
+
+export interface HandAssist {
+  /** Which decision this is for: the hand and how far the log had got. */
+  handNumber: number;
+  logLength: number;
+  /** The helper setting this was made for. */
+  mode: Exclude<HelperMode, "off">;
+  /** Your hand in words, with how often it wins from here. */
+  you: string;
+  /** After the flop: how your hand stacks up, with example hands. */
+  strength?: string;
+  ladder?: { name: string; rungs: LadderRung[] };
+  /** What the key opponent's betting says, with example hands. */
+  table?: string;
+  /** Facing a bet: what calling costs and how often you need to win. */
+  price?: string;
+  /** Only in "suggest" mode. */
+  suggestion?: {
+    /** "Bet 300 (¾ pot)", "Fold", "Call 200". */
+    label: string;
+    action: PlayerAction;
+    purpose?: PurposeResult;
+    why?: string;
+    /** Another option that's about as good, when there is one. */
+    alsoFine?: string;
+  };
+}
+
+/** Options within this many big blinds of the best are "about as good". */
+const CLOSE_BB = 0.3;
+
+function withPotShare(o: OptionEval, pot: number, committed: number): string {
+  if (o.action.type !== "bet" && o.action.type !== "raise") return o.label;
+  return `${o.label} (${potShare(o.action.to - committed, pot, true)})`;
+}
+
+export function assistHand(view: PublicHandState, models: Record<string, OpponentModel>, mode: Exclude<HelperMode, "off">, riskFactor = 1): HandAssist {
+  const coach = createRangeBot(SOLID_REG, `assist-${view.config.handNumber}-${view.log.length}`, () => models, { trapAware: true, imageAware: true });
+  const decision = coach.decide(view, [], riskFactor);
+  const t = decision.thought;
+  const base = { handNumber: view.config.handNumber, logLength: view.log.length, mode };
+
+  // Nobody has raised yet before the flop: it's about your two cards and your seat.
+  if (t.kind === "chart" && t.chart) {
+    const { strength, width } = t.chart;
+    const top = Math.max(1, Math.round((1 - strength) * 100));
+    const inRange = strength >= 1 - width;
+    const you = `You have ${handName(t.myHand)}: about the top ${top} in 100 starting hands. From your seat, good players play about their best ${Math.round(width * 100)} in 100. ${inRange ? "Yours is one of them." : "Yours isn't."}`;
+    const out: HandAssist = { ...base, you };
+    if (mode === "suggest") {
+      const raise = decision.action.type === "raise";
+      out.suggestion = {
+        label: t.chosen,
+        action: decision.action,
+        why: raise
+          ? "Raise rather than just call: you win the blinds when everyone folds, and you build a pot with a good hand."
+          : decision.action.type === "check"
+            ? "Nobody raised, so you see the flop for free."
+            : "Folding weak hands before the flop costs nothing. Wait for a better one.",
+      };
+    }
+    return out;
+  }
+
+  const strength = strengthReport(view, models, t);
+  const holding = t.street === "preflop" ? handName(t.myHand) : plainHolding(t.myHand);
+  // Before the flop "Ace-King suited" reads fine bare; after it, "a pair of jacks" / "no pair" need care.
+  const article = t.street === "preflop" || /^(a |an |no |two |three |four )/i.test(holding) ? "" : "a ";
+  const you = `You have ${article}${holding}. If the hand plays out, you'd win ${chance(t.equity ?? 0)}.`;
+
+  let best: { label: string; purpose?: PurposeResult } | undefined;
+  let suggestion: HandAssist["suggestion"];
+  if (mode === "suggest" && t.options.length) {
+    const sorted = [...t.options].sort((a, b) => b.ev - a.ev);
+    const top = sorted[0];
+    const p = purposes(t, top.action, view.log, view.viewerId, strength);
+    best = { label: top.label, purpose: p?.best };
+    const pot = t.context?.pot ?? view.pot;
+    const committed = t.context?.heroCommittedStreet ?? 0;
+    const runnerUp = sorted.find((o) => o.action.type !== top.action.type);
+    const bb = view.config.bigBlind;
+    suggestion = {
+      label: withPotShare(top, pot, committed),
+      action: top.action,
+      purpose: p?.best,
+      alsoFine: runnerUp && top.ev - runnerUp.ev <= CLOSE_BB * bb ? `${withPotShare(runnerUp, pot, committed)} is about as good here.` : undefined,
+    };
+  }
+
+  const rows = liveRows(t, strength, best);
+  return {
+    ...base,
+    you,
+    ...(rows.strength && { strength: rows.strength }),
+    ...(rows.ladder && { ladder: rows.ladder }),
+    ...(rows.table && { table: rows.table }),
+    ...(rows.price && { price: rows.price }),
+    ...(suggestion && { suggestion: { ...suggestion, ...(rows.why && { why: rows.why }) } }),
+  };
+}

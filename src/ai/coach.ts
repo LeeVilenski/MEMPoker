@@ -10,7 +10,7 @@
 import { prettyCard } from "@/engine/cards";
 import { cardToInt } from "@/engine/fastEval";
 import { applyAction, publicView, startHand } from "@/engine/game";
-import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
+import type { HandState, LogEntry, PlayerAction, PublicHandState } from "@/engine/types";
 import type { OpponentModel } from "./likelihood";
 import { coachingText, isSuitedAce, plainCoaching, sizeDirection, type PlainCoaching } from "./plainCoach";
 import { createRangeBot, SOLID_REG, type OptionEval, type Thought } from "./rangeBot";
@@ -401,7 +401,7 @@ export function keyOpponentName(t: Thought): string | undefined {
   return (t.reads.find((r) => r.steps.at(-1)?.street === t.street) ?? t.reads.find((r) => r.steps.length) ?? t.reads[0])?.name;
 }
 
-function strengthReport(view: ReturnType<typeof publicView>, models: Record<string, OpponentModel>, t: Thought): StrengthReport | undefined {
+export function strengthReport(view: PublicHandState, models: Record<string, OpponentModel>, t: Thought): StrengthReport | undefined {
   const me = view.players.find((p) => p.id === view.viewerId);
   if (!me?.holeCards || me.holeCards.length < 2) return undefined;
   const hero = me.holeCards.map(cardToInt) as [number, number];
@@ -418,7 +418,7 @@ function strengthReport(view: ReturnType<typeof publicView>, models: Record<stri
   return { opponents, key: keyOpponentName(t), someoneBeatsYou: beats.length >= 2 ? someoneBeatsYou(beats) : undefined };
 }
 
-function purposes(t: Thought, took: PlayerAction, logBefore: LogEntry[], heroId: string, strength?: StrengthReport): DecisionReview["purpose"] {
+export function purposes(t: Thought, took: PlayerAction, logBefore: LogEntry[], heroId: string, strength?: StrengthReport): DecisionReview["purpose"] {
   if (!t.options.length) return undefined;
   const best = t.options.reduce((a, b) => (b.ev > a.ev ? b : a));
   const mine = t.options.find((o) => sameAction(o.action, took)) ?? best;

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { legalActions, potSize } from "@/engine/game";
 import type { HandState, PlayerAction } from "@/engine/types";
+import { callNeeds, potShare, timesIn } from "@/ai/plain";
 
 export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: PlayerAction) => void; step: number }) {
   const legal = legalActions(hand);
@@ -33,9 +34,9 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
       ];
     }
     return [
-      { label: "⅓", to: sized(1 / 3) },
-      { label: "½", to: sized(0.5) },
-      { label: "¾", to: sized(0.75) },
+      { label: "⅓ pot", to: sized(1 / 3) },
+      { label: "½ pot", to: sized(0.5) },
+      { label: "¾ pot", to: sized(0.75) },
       { label: "Pot", to: sized(1) },
       { label: "All-in", to: legal.maxTo },
     ];
@@ -65,8 +66,9 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
         <>
           <div className="row presets">
             {presets.map((p) => (
-              <button key={p.label} className="small" onClick={() => setBetTo(p.to)}>
+              <button key={p.label} className={`small preset ${betTo === p.to ? "on" : ""}`} onClick={() => setBetTo(p.to)}>
                 {p.label}
+                <small>{p.to.toLocaleString()}</small>
               </button>
             ))}
           </div>
@@ -82,8 +84,8 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
         </>
       )}
       <p className="muted hint">
-        {legal.canCall && <>Pot odds: you need {Math.round((legal.callAmount / (pot + legal.callAmount)) * 100)}% equity to call. </>}
-        {aggressive && hand.street !== "preflop" && <>Your bet is {Math.round(betFraction * 100)}% of the pot.</>}
+        {legal.canCall && <>To call {legal.callAmount.toLocaleString()} and win {pot.toLocaleString()}, you need to win {timesIn(callNeeds(legal.callAmount, pot))}. </>}
+        {aggressive && hand.street !== "preflop" && <>Your bet is {potShare(betTo - hand.currentBet, pot + legal.callAmount)} ({Math.round(betFraction * 100)}%).</>}
       </p>
     </div>
   );
