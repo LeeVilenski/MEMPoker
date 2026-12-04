@@ -19,6 +19,8 @@ export interface PlanContext {
   followUp?: "they-bet" | "they-checked" | "they-folded" | "they-called";
   /** The opponent the plan was aimed at. */
   opponent?: string;
+  /** Your previous decision on an earlier street: how often you'd have won then. */
+  before?: { street: string; equity: number };
 }
 
 export interface PlainCoaching {
@@ -89,7 +91,9 @@ function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean }
   const earlier = lastStep.street !== t.street;
   const move = describeMove(last);
   const who = earlier ? `Earlier, ${read.name}` : read.name;
-  const others = t.reads.length > 1 ? ` (${t.reads.length - 1} other player${t.reads.length > 2 ? "s were" : " was"} still in too.)` : "";
+  // Players who haven't acted yet aren't "in" the pot: they're still to act.
+  const waiting = t.reads.filter((x) => !x.steps.length).length;
+  const others = waiting ? ` (${waiting} player${waiting > 1 ? "s" : ""} still to act after you.)` : "";
   let line: string;
   switch (move.verb) {
     case "allin":
@@ -99,7 +103,9 @@ function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean }
     case "bet":
       line = move.big
         ? `${who} ${move.phrase}. A big bet like that usually means ${feel === "monster" ? FEEL_TEXT.monster : feel === "weak" ? "a strong hand, though this player does bluff" : "they think they're ahead"}.`
-        : `${who} ${move.phrase}. Small bets often mean ${FEEL_TEXT[feel === "monster" ? "strong" : feel]}.`;
+        : move.small
+          ? `${who} ${move.phrase}. Small bets often mean ${FEEL_TEXT[feel === "monster" ? "strong" : feel]}.`
+          : `${who} ${move.phrase}. A medium-sized bet like that usually means ${FEEL_TEXT[feel === "monster" ? "strong" : feel]}.`;
       break;
     case "call":
       line = `${who} ${move.phrase}. They like their hand enough to stay, but not enough to raise.`;
@@ -127,7 +133,7 @@ function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean }
         : move.verb === "bet"
           ? feel === "monster" ? "strong" : feel
           : feel;
-  return { line, feel: shown, smallBet: !earlier && move.verb === "bet" && !move.big };
+  return { line, feel: shown, smallBet: !earlier && move.verb === "bet" && move.small };
 }
 
 /** "pair of nines" → "a pair of nines"; "no pair" and "two pair" stay as they are. */
@@ -138,6 +144,21 @@ function withArticle(text: string): string {
 
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+/** A made hand of two pair or better: strong, though not always best. */
+const STRONG_MADE = /^(Two Pair|Three of a Kind|Straight|Flush|Full House|Four of a Kind)/i;
+
+/** You hold a real pair or better (not just a draw, high cards, or the board's pair). */
+export function hasMadeHand(myHand: string): boolean {
+  return /^(Pair|Two Pair|Three of a Kind|Straight|Flush|Full House|Four of a Kind)/i.test(myHand);
+}
+
+/** "Two Pair, Jacks and Sevens" → "Two pair"; "Pair of Tens" → "A pair of tens". */
+function handShort(myHand: string): string {
+  const head = myHand.split(/[,+]/)[0].trim();
+  if (/^Pair of/i.test(head)) return `A ${head.toLowerCase()}`;
+  return cap(head.toLowerCase());
 }
 
 /**
@@ -198,7 +219,7 @@ export function imageLine(t: Thought): string | undefined {
   if (im.edge >= 0.58)
     return `${pre}${since}, so they'll put you on a strong hand. The hands you're representing beat theirs ${chance(im.edge)} on this board, so a bet from you is believable: they'll fold more than they would to a weaker-looking line.`;
   if (im.edge <= 0.42)
-    return `${pre}${since}, so they don't put you on much. The hands you're representing beat theirs only ${chance(im.edge)}, so a bet from you is less believable: they'll call more and fold less.`;
+    return `${pre}${since}, so they don't put you on much. The hands you're representing beat theirs only ${chance(im.edge)}, so they'll call your bets more and fold less.`;
   return `${pre}${since}. What you're representing is about level with what they hold, so your story alone won't push them off a hand.`;
 }
 
@@ -361,7 +382,7 @@ export function plainCoaching(
   const bestT = typeOf(best);
   // Was folding the right answer? The wording must agree with the verdict, which
   // also counts what happens later in the hand, not just the raw win chance.
-  const foldRight = bestT === "fold" || (tookT === "fold" && verdict === "good");
+  const foldRight = verdict === "good" ? tookT === "fold" : bestT === "fold";
   let you = `You had ${holding}. You'd win ${chance(eq)}.`;
   if (t.pots && t.pots.length > 1) {
     // Side pots: an all-in player can only win the pot they paid into.
@@ -372,6 +393,18 @@ export function plainCoaching(
     else if (foldRight) you += " That's close to the price, but hands like this often lose more chips later in the hand.";
     else you += " That's enough to keep going for this price.";
   }
+  // A hand that was ahead last street and isn't now: say what changed, so the
+  // advice doesn't seem to flip for no reason.
+  const activeRead = t.reads.find((r) => r.steps.length) ?? t.reads[0];
+  const lastMove = activeRead?.steps.at(-1);
+  const bigNow = !!lastMove && lastMove.street === t.street && describeMove(lastMove.text).big;
+  if (ctx.before && ctx.before.street !== t.street && ctx.before.equity - eq >= 0.2 && (t.street === "turn" || t.street === "river")) {
+    const card = t.context?.board.at(-1);
+    you += ` On the ${ctx.before.street} you'd have won ${chance(ctx.before.equity)}. ${card ? `The ${card}` : "The new card"}${bigNow ? " and another big bet" : " and their betting"} change that.`;
+    // An ace or king landing is exactly what an early raiser's hands are full of.
+    const opened = /^Opened|^Raised over|-bet/.test(activeRead?.steps[0]?.text ?? "");
+    if (card && opened && /^[AK]/.test(card)) you += ` Someone who raised before the flop often holds ${card.startsWith("A") ? "an ace" : "a king"}.`;
+  }
   // Before the flop, facing a raise, the decision is mostly about your two cards.
   const preflop = t.street === "preflop";
   const blinds = t.context?.heroPosition === "SB" || t.context?.heroPosition === "BB";
@@ -380,6 +413,9 @@ export function plainCoaching(
     you = !foldRight
       ? `${Hand} is good enough to call this raise. Against the hands that raise, you'd win ${chance(eq)}.`
       : `${Hand} is too weak to call a raise. Against the hands that raise, you'd win only ${chance(eq)}${blinds ? ", and from the blinds you'd play the rest of the hand out of position" : ""}.`;
+    // Rated fine, but folding was just as good: say it's a tie, not that the hand is strong.
+    if (verdict === "good" && tookT === "call" && bestT === "fold")
+      you = `${Hand} is borderline against this raise: calling and folding are about equal. Against the hands that raise, you'd win ${chance(eq)}.`;
     const open = openableHere(t);
     if (open && foldRight) {
       you = open.openable
@@ -400,14 +436,20 @@ export function plainCoaching(
     tip = blinds
       ? "From the blinds you act first after the flop, so only defend with hands that play well: pairs, big cards and suited cards."
       : "Calling a raise needs a real hand: pairs, big aces and strong suited cards. Most hands should just fold.";
-  } else if (preflop && bestType === "fold" && tookType === "call") {
+  } else if (preflop && bestType === "fold" && tookType === "call" && verdict !== "good") {
     tip = "Calling raises with weak hands slowly leaks chips. Fold and wait for a stronger one.";
   } else if (verdict === "good") {
     if (tookType === "fold") tip = "Saving chips is just as good as winning them.";
+    else if (tookType === "call" && preflop && bestType === "fold") tip = "Close spots like this cost little either way. Folding the weaker ones keeps your later decisions easier.";
     else if (tookType === "call") tip = "Calling is fine when the price is cheap and you have a fair shot.";
     else if (tookType === "check") tip = "No need to bet just to bet. Checking keeps the pot small when you're unsure.";
     else if (valueBet) tip = "When you're probably ahead, bet. Their worse hands will pay you.";
     else tip = aggressionTip(t, feel, true);
+  } else if (bestType === "fold" && STRONG_MADE.test(t.myHand)) {
+    const bets = activeRead?.steps.filter((x) => x.street !== "preflop" && /^Bet|^Raised/.test(x.text)).length ?? 0;
+    tip = `${handShort(t.myHand)} is a strong hand, but strong isn't the same as best. ${bets >= 2 ? "Big bets street after street usually mean" : "Betting like this usually means"} a hand that beats it, so let it go.`;
+  } else if (bestType === "fold" && hasMadeHand(t.myHand) && (feel === "monster" || feel === "strong")) {
+    tip = `${handShort(t.myHand)} is a fair hand, but against betting this strong it's usually behind. Let it go.`;
   } else if (bestType === "fold") {
     tip = smallBet && tookType === "call"
       ? "Even a small bet is too much to call when you can't beat much. Fold and save your chips."
@@ -432,6 +474,8 @@ export function plainCoaching(
     bluffBet && !aggressive(bestType) && eq >= 0.35 && (myOpt!.equityWhenCalled ?? 0) < Math.min(0.5, eq - 0.12);
   if (showdownBet && verdict !== "good") {
     tip = "A medium hand like this wins by getting to a showdown cheaply. Check, and only call if the price is right.";
+  } else if (bluffBet && hasMadeHand(t.myHand) && verdict !== "good" && !aggressive(bestType)) {
+    tip = `A ${tookType === "raise" ? "raise" : "bet"} for value only pays when worse hands call. Against this betting, the hands that call nearly all beat you.${bestType === "fold" ? " Here even a call costs too much, so fold." : bestType === "call" ? " Just call." : " Just check."}`;
   } else if (bluffBet && t.street === "river" && verdict !== "good" && !aggressive(bestType)) {
     tip = "On the river there are no cards to come, so a bet can't be a semi-bluff. It only works if they fold, so make sure they will.";
   }
@@ -483,7 +527,8 @@ function mathsLine(t: Thought, tookLabel: string, best: string, ctx: PlanContext
   const c = t.context;
   if (!c) return undefined;
   const live = t.reads.filter((r) => r.steps.length).length || t.reads.length;
-  const against = live > 1 ? `against the hands those ${live} players are likely to have` : `against the hands ${t.reads[0]?.name ?? "they"} is likely to have`.replace("they is", "they are");
+  const named = t.reads.find((r) => r.steps.length) ?? t.reads[0];
+  const against = live > 1 ? `against the hands those ${live} players are likely to have` : `against the hands ${named?.name ?? "they"} is likely to have`.replace("they is", "they are");
   const eq = t.equity ?? 0;
   const parts: string[] = [];
   const optLine = (label: string, mine: boolean): string | undefined => {
@@ -519,6 +564,10 @@ function mathsLine(t: Thought, tookLabel: string, best: string, ctx: PlanContext
         return `${listNames(allInNames)} ${all ? "are" : "is"} all-in and can't fold, so ${verb.toLowerCase()} ${n0(X)} can only push ${listNames(others, "or")} out. ` +
           `If ${them} (${chance(iso.foldChance)}), you'd win ${chance(iso.equityAlone)} against ${listNames(allInNames)} alone. ` +
           `If not, you'd win ${chance(called)}.`;
+      }
+      if (called < 0.5 && hasMadeHand(t.myHand) && !(eq >= 0.35 && called < eq - 0.12)) {
+        // A made hand isn't bluffing: it's a value bet that only gets called by better.
+        return `${verb} ${n0(X)}: they'd fold ${chance(folds)}, and when they call you'd win only ${chance(called)}. The hands that call ${type === "raise" ? "a raise" : "a bet"} here mostly beat ${handShort(t.myHand).toLowerCase()}.`;
       }
       if (called < 0.5) {
         const both = live === 2 ? " (both of them have to fold)" : live > 2 ? ` (all ${live} of them have to fold)` : "";

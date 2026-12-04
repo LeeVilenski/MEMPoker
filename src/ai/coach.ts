@@ -78,7 +78,11 @@ function verdictFor(lossBB: number): Verdict {
 
 /** Each opponent's own range: they act differently, so one read can't stand for all. */
 function readText(t: Thought): string {
-  return t.reads
+  const acted = t.reads.filter((r) => r.steps.length);
+  const waiting = t.reads.filter((r) => !r.steps.length).map((r) => r.name);
+  const shown = acted.length ? acted : t.reads;
+  const tail = acted.length && waiting.length ? ` Still to act: ${waiting.join(", ")}.` : "";
+  return shown
     .map((r) => {
       const top = r.breakdown
         .filter((b) => b.share >= 0.15)
@@ -87,7 +91,7 @@ function readText(t: Thought): string {
         .join(", ");
       return `${r.name}'s range${r.allIn ? " (all-in)" : ""} looked like ${top}.`;
     })
-    .join(" ");
+    .join(" ") + tail;
 }
 
 function pushReview(t: Thought, took: PlayerAction, logIndex: number, allIn: boolean): DecisionReview {
@@ -311,7 +315,10 @@ export function reviewHand(
   linkPlans(hand, heroId, decisions);
   const opponentName = (d: DecisionReview) => d.thought.reads.find((r) => r.steps.length)?.name ?? d.thought.reads[0]?.name;
   for (const { d, took, allIn } of pending) {
-    d.coaching = plainCoaching(d.thought, took, d.took, d.best, d.verdict, allIn, { plan: d.plan, followUp: d.followUp, opponent: opponentName(d) });
+    // Your last decision on an earlier street after the flop, to explain what changed since.
+    const prev = decisions.filter((x) => x.logIndex < d.logIndex && x.street !== d.street && x.street !== "preflop" && x.thought.equity !== undefined).at(-1);
+    const before = prev ? { street: prev.street, equity: prev.thought.equity! } : undefined;
+    d.coaching = plainCoaching(d.thought, took, d.took, d.best, d.verdict, allIn, { plan: d.plan, followUp: d.followUp, opponent: opponentName(d), before });
     d.plain = coachingText(d.coaching);
   }
 
@@ -381,6 +388,11 @@ function plainSummary(
     const dir = tookType === bt && (bt === "bet" || bt === "raise") ? sizeDirection(worst.took, worst.best) : undefined;
     if (dir) s = `${lead}: ${where} you ${done}${bt === "raise" ? " to" : ""} ${amountText(worst.took)}, but a ${dir} ${bt} of ${amountText(worst.best)} was better.`;
     else s = `${lead}: ${where} you ${done}, but you should have ${should === "bet" ? "bet" : should === "check" ? "checked" : should === "fold" ? "folded" : should === "call" ? "called" : should === "raise" ? "raised" : "gone all-in"}.`;
+    // A big mistake earlier on usually set this one up: say where it started.
+    const first = decisions.find((d) => d.verdict === "mistake" && d.street !== "preflop" && bestType(d.best) === "fold");
+    if (first && first !== worst && first.logIndex < worst.logIndex) {
+      s += ` It started on the ${first.street}: folding there would have kept you out of trouble.`;
+    }
   } else if (net < 0 && showdown) s = "You played this fine. They just had a better hand: that's luck, not a mistake.";
   else if (net < 0) s = "No mistakes. Folding when it isn't worth continuing is part of winning poker.";
   else s = "Well played.";
