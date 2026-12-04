@@ -52,7 +52,7 @@ describe("live hand helper", () => {
   it("before anyone raises: where your two cards rank for your seat", () => {
     const s = startHand(config, { deck: riggedDeck(["7c 2d", "Kh Qh", "As Ad", "9s 9c"], "Jh 8h 3c 2s 5d") });
     const a = assistHand(publicView(s, "me"), {}, "suggest");
-    expect(a.you).toMatch(/a pair of Aces: about the top 1 in 100 starting hands.*Yours is one of them/);
+    expect(a.you).toMatch(/a pair of Aces: the best of the 169 starting hands\. From your seat.*Yours is one of them/);
     expect(a.suggestion!.action.type).toBe("raise");
     expect(a.strength).toBeUndefined();
   });

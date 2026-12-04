@@ -217,3 +217,34 @@ export function outsSentence(outs: number, boardSize: number): string {
   const river = c.byRiver !== undefined ? `, ${fractionText(c.byRiver)} by the river` : "";
   return `You have ${n} out${n === 1 ? "" : "s"}: about ${fractionText(c.next)} on the next card${river}.`;
 }
+
+/** "1st", "2nd", "3rd", "4th", "11th", "22nd". */
+function ordinal(n: number): string {
+  const t = n % 100;
+  if (t >= 11 && t <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}
+
+/** "AKs" → "A-K suited", "JJ" → "J-J". */
+function classWords(cls: string): string {
+  const r = (x: string) => (x === "T" ? "10" : x);
+  return `${r(cls[0])}-${r(cls[1])}${cls[2] === "s" ? " suited" : ""}`;
+}
+
+/**
+ * Where a starting hand ranks among the 169 different ones:
+ * "the 4th-best of the 169 starting hands (only A-A, K-K and Q-Q are better)".
+ * `percentile` is the class's strength (CLASS_PERCENTILE); `all` every class's.
+ */
+export function startingRank(cls: string, all: Record<string, number>): string {
+  const order = Object.entries(all).sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  const n = order.indexOf(cls) + 1;
+  if (n <= 0) return "";
+  if (n === 1) return `the best of the ${order.length} starting hands`;
+  const better = order.slice(0, n - 1).map(classWords);
+  const list = better.length > 1 ? `${better.slice(0, -1).join(", ")} and ${better.at(-1)}` : better[0];
+  if (n <= 4) return `the ${ordinal(n)}-best of the ${order.length} starting hands (only ${list} ${n === 2 ? "is" : "are"} better)`;
+  if (n <= 20) return `the ${ordinal(n)}-best of the ${order.length} starting hands`;
+  const half = n <= order.length / 2 ? "top" : "bottom";
+  return `about the ${ordinal(Math.round(n / 5) * 5 || n)}-best of the ${order.length} starting hands (${half} half)`;
+}

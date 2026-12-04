@@ -11,7 +11,8 @@ import type { PlayerAction, PublicHandState } from "@/engine/types";
 import type { PurposeResult } from "./betPurpose";
 import { purposes, strengthReport } from "./coach";
 import type { OpponentModel } from "./likelihood";
-import { chance, handName, plainHolding, potShare, raiseShare } from "./plain";
+import { CLASS_PERCENTILE } from "./combos";
+import { chance, fractionText, handName, plainHolding, potShare, raiseShare, startingRank } from "./plain";
 import { liveRows } from "./plainCoach";
 import { createRangeBot, SOLID_REG, type OptionEval } from "./rangeBot";
 
@@ -88,9 +89,9 @@ export function assistHand(view: PublicHandState, models: Record<string, Opponen
   // Nobody has raised yet before the flop: it's about your two cards and your seat.
   if (t.kind === "chart" && t.chart) {
     const { strength, width } = t.chart;
-    const top = Math.max(1, Math.round((1 - strength) * 100));
     const inRange = strength >= 1 - width;
-    const you = `You have ${handName(t.myHand)}: about the top ${top} in 100 starting hands. From your seat, good players play about their best ${Math.round(width * 100)} in 100. ${inRange ? "Yours is one of them." : "Yours isn't."}`;
+    const rank = startingRank(t.myHand, CLASS_PERCENTILE);
+    const you = `You have ${handName(t.myHand)}${rank ? `: ${rank}` : ""}. From your seat, good players only play about ${fractionText(width)} of the hands they're dealt. ${inRange ? "Yours is one of them." : "Yours isn't."}`;
     const out: HandAssist = { ...base, you };
     if (mode === "suggest") {
       const raise = decision.action.type === "raise";

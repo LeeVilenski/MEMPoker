@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bluffNeeds, bluffSentence, callNeeds, fractionText, outsChance, outsSentence, potShare, priceSentence, timesIn } from "./plain";
+import { bluffNeeds, bluffSentence, callNeeds, fractionText, outsChance, outsSentence, potShare, priceSentence, startingRank, timesIn } from "./plain";
+import { CLASS_PERCENTILE } from "./combos";
 
 describe("pot shares", () => {
   it("names the usual sizes", () => {
@@ -61,5 +62,13 @@ describe("outs", () => {
     expect(outsChance(8, 4).byRiver).toBeUndefined();
     expect(outsSentence(9, 3)).toBe("You have 9 outs: about 1 in 5 on the next card, 1 in 3 by the river.");
     expect(outsSentence(4, 5)).toBe("");
+  });
+});
+
+describe("starting hand rank", () => {
+  it("names the rank, not a percentile", () => {
+    expect(startingRank("JJ", CLASS_PERCENTILE)).toBe("the 4th-best of the 169 starting hands (only A-A, K-K and Q-Q are better)");
+    expect(startingRank("KK", CLASS_PERCENTILE)).toBe("the 2nd-best of the 169 starting hands (only A-A is better)");
+    expect(startingRank("72o", CLASS_PERCENTILE)).toMatch(/bottom half/);
   });
 });
