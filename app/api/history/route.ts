@@ -12,6 +12,15 @@ type HistoryExport = {
 };
 
 export async function POST(request: Request) {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== new URL(request.url).origin) {
+    return Response.json({ error: "Cross-site history exports are not allowed." }, { status: 403 });
+  }
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (contentLength > MAX_EXPORT_BYTES) {
+    return Response.json({ error: "This tournament export is too large to save (maximum 3.5 MB)." }, { status: 413 });
+  }
+
   let body: HistoryExport;
   try {
     body = (await request.json()) as HistoryExport;
