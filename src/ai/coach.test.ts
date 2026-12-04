@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { applyAction, startHand } from "@/engine/game";
+import { applyAction, publicView, startHand } from "@/engine/game";
+import { createRangeBot, SOLID_REG, type ThinkingDecision } from "./rangeBot";
 import type { HandState, PlayerAction } from "@/engine/types";
 import { riggedDeck } from "@/test/rig";
 import { reviewHand } from "./coach";
@@ -126,5 +127,63 @@ describe("plain-English coaching", () => {
   it("praises a good fold", () => {
     const river = reviewHand(riverFacingBet("Jh Th", 200, { type: "fold" }), "human").decisions.at(-1)!;
     expect(river.coaching!.headline).toBe("Good fold.");
+  });
+});
+
+describe("traps and check-raises", () => {
+  // Hero is in the big blind, so acts first after the flop (Ks 9d 4c).
+  function flop(heroCards: string, ...a: PlayerAction[]): HandState {
+    const s = startHand(
+      {
+        matchSeed: "c", handNumber: 1, smallBlind: 5, bigBlind: 10, buttonIndex: 0,
+        players: [{ id: "bot", name: "Sam", stack: 2000 }, { id: "human", name: "You", stack: 2000, isHuman: true }],
+      },
+      { deck: riggedDeck([heroCards, "Ac Qh"], "Ks 9d 4c 6h 2s") },
+    );
+    return play(s, { type: "raise", to: 25 }, { type: "call" }, ...a);
+  }
+  const aggressive = { bot: { looseness: 1.4, bluffiness: 2, stickiness: 1.2 } };
+  const careful = { bot: { looseness: 0.7, bluffiness: 0.1, stickiness: 0.8 } };
+
+  it("treats check then raise as one check-raise plan", () => {
+    const r = reviewHand(flop("Kd Kh", { type: "check" }, { type: "bet", to: 30 }, { type: "raise", to: 100 }), "human");
+    const [check, raise] = r.decisions.slice(1);
+    expect(check.plan).toBe("set-up-check-raise");
+    expect(check.followUp).toBe("they-bet");
+    expect(raise.plan).toBe("check-raise");
+    // The check that set up a good check-raise is never called a mistake.
+    expect(["good", "close"]).toContain(check.verdict);
+    expect(check.coaching!.headline).toMatch(/trap/i);
+    expect(raise.coaching!.headline).toMatch(/check-raise/i);
+    expect(check.coaching!.table).toMatch(/Sam bet into you/);
+  });
+
+  it("credits trapping a player who bets a lot, more than one who rarely bets", () => {
+    const h = flop("Kd Kh", { type: "check" }, { type: "check" });
+    const vsAggro = reviewHand(h, "human", aggressive).decisions[1];
+    const vsCareful = reviewHand(h, "human", careful).decisions[1];
+    expect(vsAggro.plan).toBe("trap");
+    expect(vsAggro.followUp).toBe("they-checked");
+    expect(vsAggro.thought.trap!.betChance).toBeGreaterThan(vsCareful.thought.trap!.betChance);
+    expect(vsAggro.evLoss).toBeLessThan(vsCareful.evLoss);
+    expect(vsAggro.verdict).toBe("good");
+    expect(vsAggro.coaching!.table).toMatch(/checked too, so the trap won nothing/);
+  });
+
+  it("describes a bluff check-raise by how often they fold", () => {
+    const r = reviewHand(flop("7h 8h", { type: "check" }, { type: "bet", to: 30 }, { type: "raise", to: 100 }), "human", aggressive);
+    const raise = r.decisions.at(-1)!;
+    expect(raise.plan).toBe("check-raise");
+    expect(raise.coaching!.table).toMatch(/give up/);
+    // A failed bluff doesn't turn the weak-hand check into a "trap".
+    expect(r.decisions[1].plan).toBeUndefined();
+  });
+
+  it("leaves the playing bots' check valuation unchanged", () => {
+    const view = publicView(flop("Kd Kh"), "human");
+    const t = (createRangeBot(SOLID_REG, "x").decide(view, [], 1) as ThinkingDecision).thought;
+    expect(t.trap).toBeUndefined();
+    const check = t.options.find((o) => o.label === "Check")!;
+    expect(check.ev).toBeCloseTo(t.equity! * t.realization! * view.pot, 6);
   });
 });
