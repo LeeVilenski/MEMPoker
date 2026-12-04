@@ -838,7 +838,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 .pseat.folded { opacity: .5; }
 .pseat.folded .pinfo { background: rgba(0,0,0,.4); box-shadow: none; }
 .pname { gap: 4px; }
-.pname-text { overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
+.pname-text { overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
 .pextra { opacity: .9; }
 .paction {
   display:inline-flex; align-items:center;
@@ -953,3 +953,9 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 .coach-card.compact .cc-rows { gap: 6px; }
 .coach-card.compact .cc-rows dd { font-size: .85rem; }
 .coach-card.compact .cc-headline { font-size: .95rem; }
+/* Surnames shrink to an initial on small screens so edge seats stay on screen. */
+.pname-initial { display: none; }
+@media (max-width: 700px) {
+  .pname-last { display: none; }
+  .pname-initial { display: inline; }
+}

@@ -78,3 +78,17 @@ describe("tournament field", () => {
     expect(perRound).toBeLessThan(400);
   }, 60_000);
 });
+
+describe("entrant names", () => {
+  it("gives every player in the biggest field a unique, number-free name", () => {
+    const t = createTournament(cfg(10000));
+    const names = Object.values(t.entrants).map((e) => e.name);
+    expect(new Set(names).size).toBe(names.length);
+    for (const name of names) expect(name).not.toMatch(/\d/);
+  });
+
+  it("uses first names only in small fields", () => {
+    const t = createTournament(cfg(9));
+    for (const e of Object.values(t.entrants)) expect(e.name).toMatch(/^[A-Z][a-z]+$/);
+  });
+});
