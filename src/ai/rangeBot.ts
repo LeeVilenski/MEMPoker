@@ -126,7 +126,7 @@ export interface Thought {
    */
   pots?: { label: string; amount: number; against: string[]; equity: number }[];
   /** Snapshot of the decision spot, used to explain the actual price and board. */
-  context?: { pot: number; callAmount: number; heroPosition: string; heroCommittedStreet: number; board: string[]; seats?: number };
+  context?: { pot: number; callAmount: number; heroPosition: string; heroCommittedStreet: number; board: string[]; seats?: number; /** Chips you have left behind. */ heroStack?: number };
   chosen: string;
   summary: string;
   /** The same reasoning in plain English. */
@@ -605,6 +605,7 @@ export function createRangeBot(
         let extraIfCalled = 0;
         const contRanges: Float64Array[] = [];
         const foldBy: number[] = [];
+        const callAmt: number[] = [];
         const splitFolds = street === "river" && reads.length === 1;
         const heroMade = table.made[myCombo];
         let foldBetter = 0;
@@ -617,6 +618,7 @@ export function createRangeBot(
           if (opp.allIn) {
             contRanges.push(r.weights);
             foldBy.push(0);
+            callAmt.push(0);
             allFold = 0;
             return;
           }
@@ -659,6 +661,7 @@ export function createRangeBot(
           allFold *= pFold;
           if (!foldToRaise && legal.canRaise) foldToRaise = fold;
           foldBy.push(pFold);
+          callAmt.push(C);
           extraIfCalled += C * (1 - pFold);
           contRanges.push(cw);
         });
@@ -682,6 +685,36 @@ export function createRangeBot(
           const potIfCont = pot + X + (contProb > 0 ? extraIfCalled / contProb : 0);
           const eqR = eqCalled * R;
           ev = liveFold * evAlone + contProb * (eqR * (potIfCont - X) - (1 - eqR) * X * BF);
+        } else if (opts.imageAware && board.length >= 3 && reads.length >= 2 && reads.length <= 5 && allFold < 1) {
+          // Several players: usually only one or two of them call. Value each
+          // set of callers on its own (its chance, its pot, your equity against
+          // just those hands) rather than as if everyone always calls.
+          const n = reads.length;
+          let evCalled = 0;
+          let eqSum = 0;
+          let pSum = 0;
+          for (let mask = 1; mask < 1 << n; mask++) {
+            let p = 1;
+            let potS = pot + X;
+            const rs: Float64Array[] = [];
+            for (let j = 0; j < n; j++) {
+              const q = 1 - foldBy[j];
+              if (mask & (1 << j)) {
+                p *= q;
+                potS += callAmt[j];
+                rs.push(contRanges[j]);
+              } else p *= 1 - q;
+            }
+            if (p < 0.002) continue;
+            const e = equityVsRanges(hero, board, rs, rng, 300);
+            const eR = e * R;
+            evCalled += p * (eR * (potS - X) - (1 - eR) * X * BF);
+            eqSum += p * e;
+            pSum += p;
+          }
+          const callProb = 1 - allFold;
+          eqCalled = pSum > 0 ? eqSum / pSum : equity;
+          ev = allFold * pot + (pSum > 0 ? (evCalled * callProb) / pSum : 0);
         } else {
           const callProb = 1 - allFold;
           eqCalled = callProb > 0 ? equityVsRanges(hero, board, contRanges, rng, 600) : equity;
@@ -761,7 +794,7 @@ export function createRangeBot(
         pots: potShares,
         riskFactor: BF,
         requiredEquity: legal.canCall ? (toCall * BF) / (pot + toCall * BF) : undefined,
-        context: { pot, callAmount: toCall, heroPosition: me.position, heroCommittedStreet: me.committedStreet, board: view.board.map(prettyCard), seats: view.players.length },
+        context: { pot, callAmount: toCall, heroPosition: me.position, heroCommittedStreet: me.committedStreet, board: view.board.map(prettyCard), seats: view.players.length, heroStack: me.stack },
         options,
         chosen: pick.label,
         summary: "",

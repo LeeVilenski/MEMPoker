@@ -59,3 +59,22 @@ describe("coach wording with a strong but beaten hand", () => {
     expect(r.plainSummary).toMatch(/It started on the turn/);
   });
 });
+
+describe("top two pair on a paired board, multiway and short-stacked", () => {
+  // Hand 17: A♦K♠ on Q♣Q♠K♥, four-way, about 4,100 behind with 3,000 in the pot.
+  it("wants a bet (all-in at this stack) rather than a check, and says why", () => {
+    const P = (id: string, stack: number) => ({ id, name: id === "me" ? "You" : id, stack, isHuman: id === "me" });
+    const players = [P("Joy", 39200), P("Chloe", 35750), P("Wren", 14700), P("Ned", 19700), P("me", 4700), P("Rae", 31750), P("Olu", 61400), P("Grace", 32800)];
+    let s: HandState = startHand(
+      { matchSeed: "h17", handNumber: 17, smallBlind: 150, bigBlind: 300, ante: 300, buttonIndex: 0, players },
+      { deck: riggedDeck(["9h 8c", "7c 2h", "6c 2c", "Ad Ks", "8d 3c", "9c 4h", "5d 4d", "3d 3h"], "Qc Qs Kh 2d 7s") },
+    );
+    s = play(s, F, R(600), C, F, C, F, C, F);
+    s = play(s, { type: "check" }, B(1500), F, F, F);
+    const d = reviewHand(s, "me").decisions.at(-1)!;
+    expect(d.thought.options.find((o) => o.label === "Check")!.ev).toBeLessThan(d.thought.options.find((o) => o.label === "Bet 1500")!.ev);
+    expect(d.best).toMatch(/^Bet/);
+    expect(d.coaching!.maths).not.toMatch(/turns it into a bluff/);
+    expect(d.coaching!.maths).toMatch(/commits you anyway/);
+  });
+});
