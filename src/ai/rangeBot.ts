@@ -15,7 +15,8 @@ import { createRng, prettyCard } from "@/engine/cards";
 import { cardToInt } from "@/engine/fastEval";
 import type { PlayerAction, PublicHandState, PublicPlayerState } from "@/engine/types";
 import { COMBO_INDEX, COMBO_CLASS, NUM_COMBOS, PREFLOP_STRENGTH } from "./combos";
-import { equityVsRanges } from "./equity";
+import { buildPots } from "@/engine/game";
+import { equityByPot, equityVsRanges } from "./equity";
 import {
   openWidth,
   pBet,
@@ -56,7 +57,14 @@ export interface OptionEval {
   ev: number;
   probability: number;
   foldEquity?: number;
+  /** Per opponent (same order as Thought.reads): how often each one folds. All-in players never do. */
+  foldBy?: number[];
   equityWhenCalled?: number;
+  /**
+   * Bets/raises when someone is already all-in: how often everyone else folds
+   * (leaving you against the all-in player alone), and your equity then.
+   */
+  isolation?: { foldChance: number; equityAlone: number };
   /** EV plus the bot's style preferences; what it actually chooses by. */
   score?: number;
 }
@@ -67,6 +75,8 @@ export interface OpponentSummary {
   width: number;
   breakdown: { label: string; share: number }[];
   steps: { street: string; text: string; width: number }[];
+  /** All-in already: they can't fold to a bet or raise. */
+  allIn?: boolean;
 }
 
 export interface Thought {
@@ -91,6 +101,11 @@ export interface Thought {
    * into a check, and the best reply when they do.
    */
   trap?: { betChance: number; bestReply: "fold" | "call" | "check-raise"; replyEv: number; checkBackEv: number };
+  /**
+   * Set when a call ends the betting and there are side pots: each pot you can
+   * win, who else can win it, and how often you do.
+   */
+  pots?: { label: string; amount: number; against: string[]; equity: number }[];
   /** Snapshot of the decision spot, used to explain the actual price and board. */
   context?: { pot: number; callAmount: number; heroPosition: string; heroCommittedStreet: number; board: string[]; seats?: number };
   chosen: string;
@@ -256,6 +271,7 @@ export function createRangeBot(
           width: r.steps.at(-1)?.width ?? 1,
           breakdown: bucketBreakdown(r.weights, board),
           steps: r.steps,
+          allIn: !!view.players.find((p) => p.id === r.playerId)?.allIn,
         }));
 
       const roundChips = (x: number) => Math.round(x / sb) * sb;
@@ -366,6 +382,7 @@ export function createRangeBot(
       const options: OptionEval[] = [];
       if (legal.canFold) options.push({ label: "Fold", action: { type: "fold" }, ev: 0, probability: 0 });
       let trap: Thought["trap"];
+      let potShares: Thought["pots"];
       let checkEv = equity * realization * pot;
       if (opts.trapAware && legal.canCheck && board.length >= 3) {
         const t = trapValue(view, me, reads, opponentsModels, hero, board, pot, realization, BF, rng);
@@ -380,13 +397,28 @@ export function createRangeBot(
         const opponentsAllIn = reads.every((r) => view.players.find((p) => p.id === r.playerId)!.allIn);
         const allInCall = toCall >= me.stack || opponentsAllIn;
         const R = allInCall ? 1 : realization;
-        options.push({
-          label: `Call ${toCall}`,
-          action: { type: "call" },
-          // Losses weighted by tournament pressure (BF = 1 in cash games).
-          ev: equity * R * pot - (1 - equity * R) * toCall * BF,
-          probability: 0,
-        });
+        // Losses weighted by tournament pressure (BF = 1 in cash games).
+        let callEv = equity * R * pot - (1 - equity * R) * toCall * BF;
+        // When the call ends the betting and someone is all-in for less, there are side pots:
+        // losing to the all-in player still leaves the side pot to win against the others.
+        const anyOppAllIn = reads.some((r) => view.players.find((p) => p.id === r.playerId)!.allIn);
+        if (allInCall && anyOppAllIn && reads.length > 1) {
+          const after = view.players.map((p) => ({ id: p.id, folded: p.folded, committedTotal: p.committedTotal + (p.id === me.id ? toCall : 0) }));
+          const pots = buildPots(after, view.deadMoney ?? 0).filter((pt) => pt.eligible.includes(me.id) && pt.eligible.length > 1);
+          if (pots.length > 1) {
+            const idx = new Map(reads.map((r, i) => [r.playerId, i]));
+            const shares = pots.map((pt) => ({ amount: pt.amount, eligible: pt.eligible.filter((id) => id !== me.id).map((id) => idx.get(id)!) }));
+            const r = equityByPot(hero, board, reads.map((x) => x.weights), shares, toCall, rng, 1500);
+            callEv = r.gain - r.loss * BF;
+            potShares = pots.map((pt, k) => ({
+              label: pt.label,
+              amount: pt.amount,
+              against: pt.eligible.filter((id) => id !== me.id).map((id) => reads[idx.get(id)!].name),
+              equity: r.perPot[k],
+            }));
+          }
+        }
+        options.push({ label: `Call ${toCall}`, action: { type: "call" }, ev: callEv, probability: 0 });
       }
 
       // Candidate bet/raise sizes.
@@ -431,11 +463,13 @@ export function createRangeBot(
         let allFold = 1;
         let extraIfCalled = 0;
         const contRanges: Float64Array[] = [];
+        const foldBy: number[] = [];
         reads.forEach((r, j) => {
           const opp = view.players.find((p) => p.id === r.playerId)!;
           const m = opponentsModels[r.playerId] ?? STANDARD_MODEL;
           if (opp.allIn) {
             contRanges.push(r.weights);
+            foldBy.push(0);
             allFold = 0;
             return;
           }
@@ -458,23 +492,46 @@ export function createRangeBot(
           }
           const pFold = total > 0 ? 1 - cont / total : 1;
           allFold *= pFold;
+          foldBy.push(pFold);
           extraIfCalled += C * (1 - pFold);
           contRanges.push(cw);
         });
-        const callProb = 1 - allFold;
-        const eqCalled = callProb > 0 ? equityVsRanges(hero, board, contRanges, rng, 600) : equity;
         const committedAllIn = to >= legal.maxTo;
         const R = committedAllIn || street === "river" ? 1 : realization;
-        const potIfCalled = pot + X + (callProb > 0 ? extraIfCalled / callProb : 0);
-        const eqR = eqCalled * R;
-        const ev = allFold * pot + callProb * (eqR * (potIfCalled - X) - (1 - eqR) * X * BF);
+        // With someone all-in the pot can't be won without a showdown, but the raise can
+        // still make everyone else fold, leaving you against the all-in player(s) alone.
+        const allInIdx = reads.map((r, j) => (view.players.find((p) => p.id === r.playerId)!.allIn ? j : -1)).filter((j) => j >= 0);
+        const liveIdx = reads.map((_, j) => j).filter((j) => !allInIdx.includes(j));
+        let isolation: OptionEval["isolation"];
+        let ev: number;
+        let eqCalled: number;
+        if (allInIdx.length && liveIdx.length) {
+          const liveFold = liveIdx.reduce((a, j) => a * foldBy[j], 1);
+          const contProb = 1 - liveFold;
+          const equityAlone = equityVsRanges(hero, board, allInIdx.map((j) => reads[j].weights), rng, 600);
+          isolation = { foldChance: liveFold, equityAlone };
+          // Everyone else folds: you only risk what matches the bets already made.
+          const evAlone = equityAlone * pot - (1 - equityAlone) * toCall * BF;
+          eqCalled = contProb > 0 ? equityVsRanges(hero, board, contRanges, rng, 600) : equityAlone;
+          const potIfCont = pot + X + (contProb > 0 ? extraIfCalled / contProb : 0);
+          const eqR = eqCalled * R;
+          ev = liveFold * evAlone + contProb * (eqR * (potIfCont - X) - (1 - eqR) * X * BF);
+        } else {
+          const callProb = 1 - allFold;
+          eqCalled = callProb > 0 ? equityVsRanges(hero, board, contRanges, rng, 600) : equity;
+          const potIfCalled = pot + X + (callProb > 0 ? extraIfCalled / callProb : 0);
+          const eqR = eqCalled * R;
+          ev = allFold * pot + callProb * (eqR * (potIfCalled - X) - (1 - eqR) * X * BF);
+        }
         options.push({
           label: labelFor({ type: legal.canBet ? "bet" : "raise", to }, toCall),
           action: legal.canBet ? { type: "bet", to } : { type: "raise", to },
           ev,
           probability: 0,
           foldEquity: allFold,
+          foldBy,
           equityWhenCalled: eqCalled,
+          isolation,
         });
       }
 
@@ -513,6 +570,7 @@ export function createRangeBot(
         potOdds,
         realization,
         trap,
+        pots: potShares,
         riskFactor: BF,
         requiredEquity: legal.canCall ? (toCall * BF) / (pot + toCall * BF) : undefined,
         context: { pot, callAmount: toCall, heroPosition: me.position, heroCommittedStreet: me.committedStreet, board: view.board.map(prettyCard), seats: view.players.length },
