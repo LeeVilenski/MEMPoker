@@ -1115,3 +1115,20 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 .history-hand { border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 10px; padding: .65rem .8rem; }
 .history-hand summary { cursor: pointer; font-weight: 650; }
 .history-hand pre { margin: .8rem 0 .2rem; padding-top: .7rem; border-top: 1px solid var(--border, rgba(255,255,255,.12)); }
+
+
+/* Keyboard hints on live poker actions */
+.action-key {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.2rem;
+  margin-left: .2rem;
+  padding: 0 .22rem;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font: 700 .68rem/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  opacity: .72;
+  vertical-align: .08em;
+}
+.keyboard-hint { margin: 0; }
