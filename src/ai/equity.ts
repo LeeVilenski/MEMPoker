@@ -103,3 +103,89 @@ export function equityVsRanges(
   }
   return done ? won / done : 0.5;
 }
+
+export interface PotShare {
+  amount: number;
+  /** Indices into `ranges` of the opponents who can win this pot (you always can). */
+  eligible: number[];
+}
+
+/**
+ * Equity when there are side pots: an all-in player only competes for the pots
+ * they paid into, so you can lose to them and still win a side pot against the
+ * rest. Returns your win chance per pot, and the average chips you gain and lose
+ * against `cost` (the chips this decision puts in).
+ */
+export function equityByPot(
+  hero: [number, number],
+  board: number[],
+  ranges: Float64Array[],
+  pots: PotShare[],
+  cost: number,
+  rng: Rng,
+  samples = 1500,
+): { perPot: number[]; gain: number; loss: number } {
+  const perPot = pots.map(() => 0);
+  const dead = new Set([...hero, ...board]);
+  const samplers = ranges.map((w) => makeSampler(w, dead));
+  if (samplers.some((s) => !s)) {
+    const won = pots.reduce((a, p) => a + p.amount, 0);
+    return { perPot: pots.map(() => 1), gain: Math.max(0, won - cost), loss: 0 };
+  }
+  const deck: number[] = [];
+  for (let c = 0; c < 52; c++) if (!dead.has(c)) deck.push(c);
+  const hand = new Int32Array(7);
+  const full = new Int32Array(5);
+  for (let k = 0; k < board.length; k++) full[k] = board[k];
+  const oppScore: number[] = ranges.map(() => 0);
+  let gain = 0;
+  let loss = 0;
+  let done = 0;
+  const used = new Set<number>();
+  for (let t = 0; t < samples * 3 && done < samples; t++) {
+    used.clear();
+    const opp: number[] = [];
+    let ok = true;
+    for (const s of samplers as Sampler[]) {
+      const c = sample(s, rng);
+      const a = COMBO_A[c];
+      const b = COMBO_B[c];
+      if (used.has(a) || used.has(b)) { ok = false; break; }
+      used.add(a);
+      used.add(b);
+      opp.push(a, b);
+    }
+    if (!ok) continue;
+    let filled = board.length;
+    while (filled < 5) {
+      const c = deck[Math.floor(rng() * deck.length)];
+      if (used.has(c)) continue;
+      used.add(c);
+      full[filled++] = c;
+    }
+    for (let k = 0; k < 5; k++) hand[2 + k] = full[k];
+    hand[0] = hero[0];
+    hand[1] = hero[1];
+    const mine = score(hand);
+    for (let o = 0; o < ranges.length; o++) {
+      hand[0] = opp[2 * o];
+      hand[1] = opp[2 * o + 1];
+      oppScore[o] = score(hand);
+    }
+    let won = 0;
+    pots.forEach((p, k) => {
+      let ties = 0;
+      for (const o of p.eligible) {
+        if (oppScore[o] > mine) return;
+        if (oppScore[o] === mine) ties++;
+      }
+      perPot[k] += 1 / (ties + 1);
+      won += p.amount / (ties + 1);
+    });
+    if (won >= cost) gain += won - cost;
+    else loss += cost - won;
+    done++;
+  }
+  if (!done) return { perPot: pots.map(() => 0.5), gain: 0, loss: 0 };
+  return { perPot: perPot.map((x) => x / done), gain: gain / done, loss: loss / done };
+}
