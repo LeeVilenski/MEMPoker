@@ -11,6 +11,9 @@ See [PLAN.md](PLAN.md) for the full project plan.
 - [x] **Phase 3: Review.** Coach verdicts on every decision you make, a step-through replay of each hand with range/equity/EV charts, and session export (text for AI analysis, or JSON)
 - [x] **Phase 4: Personalities and learning.** Five bot styles; a tracker that learns every player's tendencies from public information and feeds them back into how the bots (and the coach) read them
 - [x] **Phase 5: Full ring.** Choose 2–9 players; mobile oval table with HUD stats, last-action labels and dealer button
+- [x] **Beginner coach.** Every decision after the flop shows how your hand stacks up against the hands each opponent would play that way (with real example hands), bet sizes as a share of the pot, the price to call, and why the best play is best (value bet, bluff, semi-bluff, continuation bet…). See [docs/COACH_REDESIGN.md](docs/COACH_REDESIGN.md)
+- [x] **Live hand helper.** On your turn: hand strength and the price, or hand strength plus the coach's suggested play. Toggle it any time (Off / Strength / + Suggestion); it uses only what you can see. Your stats compare mistakes with and without help
+- [x] **Learning layer.** Each decision is tagged with the idea it teaches (value bets, bluffs, c-bets, the price of a call…) with a short lesson; the session panel shows which ideas you keep missing; poker words in the coach's text are tappable for their meaning; and "Test yourself" quizzes you on your own past spots
 - [x] **Tournament mode.** Rising blinds with big-blind antes, no rebuys, payouts and ICM. Fields from 2 to 2,000: you play your table, the rest of the field is simulated hand by hand (tables break, players move, the bubble bursts)
 
 ## Running it
@@ -38,6 +41,10 @@ npm test         # engine + bot tests
 | `src/ai/equity.ts` | Monte Carlo equity vs weighted ranges (multiway) |
 | `src/ai/rangeBot.ts` | The bot: equity, fold equity, EV per option, seeded mixing, reasoning |
 | `src/ai/coach.ts` | Reviews your decisions from your seat after each hand |
+| `src/ai/handVsRange.ts` | Your hand vs an opponent's likely hands: beats you / you beat, example hands, what beats you in plain words, the cards that help you |
+| `src/ai/betPurpose.ts` | Why a play: value bet, bluff, semi-bluff, c-bet, protection, trap, pot control, price |
+| `src/ai/assist.ts` | The live hand helper (your public view only) |
+| `src/ai/lessons.ts`, `glossary.ts`, `quiz.ts` | Lessons per idea, the glossary of poker words, and practice questions from your hands |
 | `src/lib/export.ts` | Session export (readable text for AI analysis, and JSON) |
 | `src/ai/profiles.ts` | Bot personalities and how to beat each one |
 | `src/ai/tracker.ts` | Learns VPIP/PFR/aggression/fold-to-bet/showdown bluffs → opponent models |
@@ -80,6 +87,8 @@ By default it assumes you bluff a little less than a perfectly balanced player, 
 - **Payouts:** about 15% of the field paid (sit-and-go splits for small fields), steep at the top, min-cash ~1.5–2× buy-in.
 - **Tournament thinking:** under ~12 BB the bots (and the coach) play push/fold with near-Nash widths. Near the bubble and at the final table, a bubble factor (exact ICM when 12 or fewer are left, approximated before) makes calls risking your stack need more equity, and the coach explains the difference from plain pot odds.
 - **Status bar:** level and blinds, players left, average stack, your stack in BB, your chip rank, Harrington M with zone advice, and a bubble alert.
+- **Your table changes:** a banner says who busted (and in what place), who was moved to balance the tables and who sat down; new players get a "New" tag and busted players an "Out · 176th" tag on their seat.
+- **Multi-day events:** the real-event presets play over days of about ten hours (five two-hour levels in the Main Event). At the end of a day play stops: you bag your chips, see your rank, the average and how many went out, then start the next day at a freshly drawn table.
 - After you bust, "Watch the rest" simulates the tournament to the end and shows the final results.
 - **Hand-for-hand** starts when the field is within one bust per table of the money. Players who bust on the same hand at different tables tie and split the prize for those places, as at the WSOP Main Event bubble.
 

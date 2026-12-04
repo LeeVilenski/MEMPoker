@@ -4,13 +4,17 @@ import { useMemo, useState } from "react";
 import { PROFILES } from "@/ai/profiles";
 import type { Thought } from "@/ai/rangeBot";
 import { prettyCard } from "@/engine/cards";
-import { HERO_ID, heroBust, tournamentSeats } from "@/game/session";
+import { helpSplit, HERO_ID, heroBust, tournamentSeats } from "@/game/session";
 import { formatMoney, heroAlive, levelHands, ordinal } from "@/tournament/field";
-import { TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
+import { DayEnd, TableNews, TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
 import { useSession } from "@/game/useSession";
 import { download, exportJson, exportText } from "@/lib/export";
 import { Controls } from "./Controls";
 import { CoachCard } from "./CoachCard";
+import { HandHelper, HelperToggle } from "./HandHelper";
+import { LessonBox } from "./LessonBox";
+import { QuizPanel } from "./QuizPanel";
+import { sessionLessons } from "@/ai/lessons";
 import { HandExport } from "./HandExport";
 import { keyDecision } from "@/ai/coach";
 import { HandLog } from "./HandLog";
@@ -30,6 +34,7 @@ function SessionLearningPanel({ reviews }: { reviews: Record<number, import("@/a
   for (const d of needsWork) byStreet.set(d.street, (byStreet.get(d.street) ?? 0) + 1);
   const focus = [...byStreet.entries()].sort((a, b) => b[1] - a[1])[0];
   const pct = Math.round((good / decisions.length) * 100);
+  const lessons = sessionLessons(reviews);
 
   return (
     <details className="panel learning-panel">
@@ -45,6 +50,22 @@ function SessionLearningPanel({ reviews }: { reviews: Record<number, import("@/a
       ) : (
         <p>No repeated decision leak is showing yet. Keep reviewing; a larger sample makes patterns more meaningful.</p>
       )}
+      {lessons.length > 0 && (
+        <div className="session-lessons">
+          <h3>Lessons this session</h3>
+          {lessons.slice(0, 4).map((l) => (
+            <div key={l.concept} className="session-lesson">
+              <p>
+                <b>{l.lesson.title}</b>{" "}
+                <span className={l.missed ? "flag" : "muted"}>
+                  {l.good} right{l.missed ? `, ${l.missed} missed` : ""}
+                </span>
+              </p>
+              {l.missed > 0 && <LessonBox lesson={l.lesson} label="Here's the idea again" />}
+            </div>
+          ))}
+        </div>
+      )}
       <p className="muted tiny">These are coaching estimates, not a score of how lucky you were. A sound decision can lose a pot.</p>
       </div>
     </details>
@@ -56,6 +77,9 @@ export default function Game() {
   const [inSetup, setInSetup] = useState(true);
   const [viewing, setViewing] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [savingHistory, setSavingHistory] = useState(false);
+  const [historyUrl, setHistoryUrl] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [mainTab, setMainTab] = useState<"play" | "hand" | "coaching" | "stats" | "history">("play");
   const tournament = g.session?.tournament;
   // Recomputed only when the field changes (players moving tables / busting).
@@ -81,6 +105,17 @@ export default function Game() {
   const hand = session.hand;
   const t = session.tournament;
   const seats = tSeats ?? session.seats;
+  // Tournaments: tag seats with who just sat down, and, once the round is done, who busted this hand.
+  const seatMarks: Record<string, { kind: "new" | "out"; text: string }> = {};
+  if (t) {
+    if (session.tableChanges?.handNumber === hand.config.handNumber && !hand.isComplete)
+      for (const j of session.tableChanges.joined) seatMarks[j.id] = { kind: "new", text: "New" };
+    if (hand.isComplete && !session.roundPending)
+      for (const p of hand.players) {
+        const place = t.entrants[p.id]?.place;
+        if (place !== undefined && p.id !== HERO_ID) seatMarks[p.id] = { kind: "out", text: `Out · ${ordinal(place).replace(/^(\d+)/, (d) => Number(d).toLocaleString())}` };
+      }
+  }
   const thoughtsFor = (n: number): Record<number, Thought> => session.thoughts[n] ?? {};
   const actor = hand.toAct !== null ? hand.players[hand.toAct] : null;
   const hero = hand.players.find((p) => p.id === HERO_ID)!;
@@ -164,7 +199,11 @@ export default function Game() {
       {mainTab === "play" && (
         <section className="game-tab-panel play-panel" role="tabpanel">
           {t && <TournamentBar t={t} heroStack={t.entrants[HERO_ID].stack} />}
+          {t && session.tableChanges?.handNumber === hand.config.handNumber && !hand.isComplete && (
+            <TableNews changes={session.tableChanges} onClose={g.dismissTableNews} />
+          )}
           <Table
+            marks={seatMarks}
             hand={hand}
             heroId={HERO_ID}
             seats={seats}
@@ -186,6 +225,11 @@ export default function Game() {
                 {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
                 <p className="muted waiting">The other {Math.max(0, t.tables.length - 1).toLocaleString()} tables are finishing their hands…</p>
               </div>
+            ) : t && hand.isComplete && t.dayBreak && heroAlive(t) ? (
+              <>
+                {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
+                <DayEnd t={t} onNextDay={g.nextDay} />
+              </>
             ) : t && hand.isComplete && (!heroAlive(t) || t.finished) ? (
               <>
                 {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
@@ -222,7 +266,10 @@ export default function Game() {
                 )}
               </div>
             ) : myTurn ? (
-              <Controls hand={hand} onAct={g.act} step={hand.config.smallBlind} />
+              <>
+                <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />
+                <Controls hand={hand} onAct={g.act} step={hand.config.smallBlind} />
+              </>
             ) : (
               <p className="muted waiting">
                 {hero.folded ? "You folded. Watching the rest of the hand…" : actor ? `${actor.name} is thinking…` : ""}
@@ -240,6 +287,10 @@ export default function Game() {
               <button className={`small ${simple ? "on" : ""}`} onClick={() => g.setExplain("simple")}>Plain English</button>
               <button className={`small ${!simple ? "on" : ""}`} onClick={() => g.setExplain("detailed")}>Detailed</button>
             </div>
+            <div className="explain-toggle" aria-label="Hand helper on your turn">
+              <span className="muted tiny">Hand helper</span>
+              <HelperToggle mode={session.settings.helper} onChange={g.setHelper} />
+            </div>
           </div>
           <HandLog h={hand} thoughts={hand.isComplete ? thoughtsFor(hand.config.handNumber) : {}} review={hand.isComplete ? review : undefined} simple={simple} heroId={HERO_ID} />
         </section>
@@ -251,6 +302,7 @@ export default function Game() {
             <h2>Hand coaching</h2>
             <p className="muted">Your most recent completed hand is open below. Older reviews are kept underneath.</p>
           </div>
+          <QuizPanel reviews={session.reviews} bigBlind={hand.config.bigBlind} />
           {completed.length > 0 ? (
             <div className="coaching-history">
               {completed.map((h, index) => {
@@ -296,7 +348,7 @@ export default function Game() {
         <section className="game-tab-panel" role="tabpanel">
           {t && <TournamentPanel t={t} />}
           <SessionLearningPanel reviews={session.reviews} />
-          <StatsPanel stats={g.stats} seats={t ? seats.filter((x) => hand.players.some((p) => p.id === x.id)) : session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} />
+          <StatsPanel stats={g.stats} seats={t ? seats.filter((x) => hand.players.some((p) => p.id === x.id)) : session.seats} heroId={HERO_ID} tableSize={session.settings.players} stylesShown={session.settings.showStyles || ended} help={helpSplit(session)} />
         </section>
       )}
 
@@ -348,6 +400,35 @@ export default function Game() {
               <h2>Export hands</h2>
               <p className="muted">All {session.match.hands.length} hands with the bots&apos; reasoning and the coach&apos;s notes. Export them for deeper analysis.</p>
               <div className="row">
+                <button
+                  className="small"
+                  disabled={savingHistory}
+                  onClick={async () => {
+                    setSavingHistory(true);
+                    setHistoryError(null);
+                    setHistoryUrl(null);
+                    try {
+                      const input = exportInput();
+                      const response = await fetch("/api/history", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          text: exportText(input),
+                          json: exportJson(input),
+                          title: t?.config.name || "MEMPoker session",
+                          handCount: session.match.hands.length,
+                        }),
+                      });
+                      const result = await response.json();
+                      if (!response.ok) throw new Error(result.error || "Could not save this history.");
+                      setHistoryUrl(result.url);
+                    } catch (error) {
+                      setHistoryError(error instanceof Error ? error.message : "Could not save this history.");
+                    } finally {
+                      setSavingHistory(false);
+                    }
+                  }}
+                >{savingHistory ? "Saving…" : "Save history page"}</button>
                 <button className="small" onClick={() => {
                   navigator.clipboard?.writeText(exportText(exportInput())).then(() => {
                     setCopied(true);
@@ -357,6 +438,14 @@ export default function Game() {
                 <button className="small" onClick={() => download(`mempoker-${stamp()}.txt`, exportText(exportInput()), "text/plain")}>Download .txt</button>
                 <button className="small" onClick={() => download(`mempoker-${stamp()}.json`, exportJson(exportInput()), "application/json")}>Download .json</button>
               </div>
+              {historyUrl && (
+                <p className="history-saved">
+                  Saved page: <a href={historyUrl} target="_blank" rel="noreferrer">{historyUrl}</a>
+                  {" · "}
+                  <button className="small ghost" onClick={() => navigator.clipboard?.writeText(new URL(historyUrl, window.location.origin).toString())}>Copy link</button>
+                </p>
+              )}
+              {historyError && <p className="flag" role="alert">{historyError}</p>}
             </section>
           )}
         </section>

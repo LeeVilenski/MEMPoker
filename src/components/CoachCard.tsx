@@ -1,6 +1,12 @@
 "use client";
 
 import type { DecisionReview } from "@/ai/coach";
+import type React from "react";
+import { GLOSSARY_PATTERN } from "@/ai/glossary";
+import type { LadderRung } from "@/ai/handVsRange";
+import { Term } from "./Term";
+import { conceptOf, LESSONS } from "@/ai/lessons";
+import { LessonBox } from "./LessonBox";
 
 const ICON: Record<DecisionReview["verdict"], string> = {
   good: "✓",
@@ -16,21 +22,83 @@ const STREET: Record<string, string> = {
   river: "On the river",
 };
 
+const CARD = /((?:10|[2-9AKQJ])[♣♦♥♠])/g;
+
+/** Red for hearts and diamonds, so example hands read like real cards. */
+function CardText({ text, k }: { text: string; k: string }) {
+  return (
+    <>
+      {text.split(CARD).map((p, i) =>
+        /[♣♦♥♠]$/.test(p) && p.length <= 3 ? (
+          // U+FE0E asks for the text glyph, so ♥ doesn't turn into an emoji heart.
+          <span key={`${k}-${i}`} className={/[♥♦]$/.test(p) ? "cc-red" : undefined}>{p}{"\uFE0E"}</span>
+        ) : p,
+      )}
+    </>
+  );
+}
+
 /**
- * One decision explained in plain words: verdict, the table, your hand, how you look to them, and a tip.
- * `compact`: one fewer line for the table screen: the opponent line before the flop, otherwise "your hand".
+ * Coach text: coloured card symbols, and the first mention of each poker
+ * term (value bet, outs, pot odds…) is tappable for its meaning.
+ * `terms={false}` for text that shouldn't carry links.
+ */
+export function Cards({ text, terms = true }: { text: string; terms?: boolean }) {
+  if (!terms) return <CardText text={text} k="t" />;
+  const out: React.ReactNode[] = [];
+  const seen = new Set<string>();
+  let last = 0;
+  const re = new RegExp(GLOSSARY_PATTERN.source, "gi");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    const key = m[1].toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (m.index > last) out.push(<CardText key={`c${last}`} text={text.slice(last, m.index)} k={`c${last}`} />);
+    out.push(<Term key={`t${m.index}`} word={m[0]} entryTerm={key} />);
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push(<CardText key={`c${last}`} text={text.slice(last)} k={`c${last}`} />);
+  return <>{out}</>;
+}
+
+/** Text written as short lines (split on newlines), one line per block. */
+export function Lines({ text, first = false }: { text: string; first?: boolean }) {
+  const lines = text.split("\n").filter(Boolean);
+  return (
+    <>
+      {(first ? lines.slice(0, 1) : lines).map((l, i) => (
+        <span key={i} className="cc-line">
+          {(() => {
+            // "What beats you: …" — the lead-in in bold so the lines scan.
+            const m = l.match(/^(What beats you|Cards that help):\s/);
+            return m ? <><b>{m[1]}:</b> <Cards text={l.slice(m[0].length)} /></> : <Cards text={l} />;
+          })()}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/**
+ * One decision explained in plain words: verdict, how strong your hand was
+ * against theirs, what they likely had, the price, why the best play is best,
+ * and a tip. The numbers stay folded away under "Show the maths".
+ * `compact`: the short version for the table screen.
  */
 export function CoachCard({ d, showStreet = false, compact = false }: { d: DecisionReview; showStreet?: boolean; compact?: boolean }) {
   const c = d.coaching;
   if (!c) return <p className="coach-card-fallback">{d.plain ?? d.note}</p>;
-  // Before the flop the decision is mostly about your cards: show them first, and keep them on the compact card.
+  // Before the flop the decision is mostly about your cards: show them first.
   const handFirst = c.focus === "hand";
-  const handRow = (
-    <div>
-      <dt><span aria-hidden="true">🃏</span> Your hand</dt>
-      <dd>{c.you}</dd>
-    </div>
-  );
+  const row = (icon: string, label: string, body: string | undefined, className = "") =>
+    body ? (
+      <div className={className}>
+        <dt><span aria-hidden="true">{icon}</span> {label}</dt>
+        <dd><Lines text={body} first={compact && className === "cc-strength"} /></dd>
+      </div>
+    ) : null;
+
   return (
     <div className={`coach-card ${d.verdict} ${compact ? "compact" : ""}`}>
       <div className="cc-head">
@@ -41,31 +109,34 @@ export function CoachCard({ d, showStreet = false, compact = false }: { d: Decis
         </div>
       </div>
       <dl className="cc-rows">
-        {handFirst && handRow}
-        {!(compact && handFirst) && (
-          <div>
-            <dt><span aria-hidden="true">👀</span> The table</dt>
-            <dd>{c.table}</dd>
-          </div>
+        {compact ? (
+          <>
+            {handFirst ? row("🃏", "Your hand", c.you) : c.strength ? row("📊", "How strong?", c.strength, "cc-strength") : row("👀", "What they have", c.table)}
+            {row("❓", "Why", c.why, "cc-why")}
+          </>
+        ) : (
+          <>
+            {handFirst && row("🃏", "Your hand", c.you)}
+            {row("📊", "How strong?", c.strength, "cc-strength")}
+            {!handFirst && row("🃏", "Your hand", c.you)}
+            {row("👀", "What they have", c.table)}
+            {row("💰", "The price", c.price)}
+            {row("❓", "Why", c.why, "cc-why")}
+            {row("🎭", "How you look", c.image, "cc-image")}
+          </>
         )}
-        {!handFirst && !compact && handRow}
-        {c.image && !compact && (
-          <div className="cc-image">
-            <dt><span aria-hidden="true">🎭</span> How you look</dt>
-            <dd>{c.image}</dd>
-          </div>
-        )}
-        {c.maths && (
-          <div className="cc-maths">
-            <dt><span aria-hidden="true">🧮</span> The maths</dt>
-            <dd>{c.maths}</dd>
-          </div>
-        )}
-        <div className="cc-tip">
-          <dt><span aria-hidden="true">💡</span> Next time</dt>
-          <dd>{c.tip}</dd>
-        </div>
+        {row("💡", "Next time", c.tip, "cc-tip")}
       </dl>
+      {(() => {
+        const concept = d.concept ?? conceptOf(d);
+        return concept ? <LessonBox lesson={LESSONS[concept]} /> : null;
+      })()}
+      {c.maths && (
+        <details className="cc-more cc-maths">
+          <summary>Show the maths</summary>
+          <p>{c.maths}</p>
+        </details>
+      )}
     </div>
   );
 }

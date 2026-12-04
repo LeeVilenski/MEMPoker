@@ -16,6 +16,8 @@ import {
   createTournament,
   heroAlive,
   heroTable,
+  levelsPerDayFor,
+  startNextDay as nextDayOf,
   tableHandConfig,
   type TournamentState,
 } from "@/tournament/field";
@@ -49,6 +51,8 @@ export interface Settings {
   eventName: string;
   /** How the coach and bots explain themselves. */
   explain: "simple" | "detailed";
+  /** The live hand helper on your turn: off, hand strength only, or strength plus the suggested play. */
+  helper: "off" | "strength" | "suggest";
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -69,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
   handsPerLevel: 0,
   eventName: "",
   explain: "simple",
+  helper: "strength",
 };
 
 export interface SeatInfo {
@@ -97,6 +102,45 @@ export interface Session {
   handRisk?: Record<number, number>;
   /** Tournaments: the rest of the field is still playing this round (runs in the background). */
   roundPending?: boolean;
+  /** Hands where you acted with the hand helper on, and the most help you had ("suggest" beats "strength"). */
+  helped?: Record<number, "strength" | "suggest">;
+  /** Tournaments: who left and who sat down at your table since the last hand. */
+  tableChanges?: TableChanges;
+  /** Tournaments: the table you played your last hand at, to notice a move. */
+  tableId?: number;
+}
+
+export interface TableChanges {
+  /** The hand these changes lead into. */
+  handNumber: number;
+  /** Players from your last hand who busted, with their finishing place. */
+  busted: { id: string; name: string; place: number }[];
+  /** Players moved to another table to balance the tables. */
+  movedAway: { id: string; name: string }[];
+  /** Players who sat down at your table. */
+  joined: { id: string; name: string }[];
+  /** You were moved: a whole new table. */
+  newTable: boolean;
+  /** The new table comes from the redraw at the start of a day. */
+  redraw?: number;
+}
+
+/** Compare the players at your last hand with the next one's. */
+export function tableChangesFor(t: TournamentState, prev: HandState | null, nextIds: string[], handNumber: number, prevTableId?: number): TableChanges | undefined {
+  if (!prev) return undefined;
+  const before = prev.players.map((p) => p.id);
+  const newTable = prevTableId !== undefined && prevTableId !== t.entrants[HERO_ID].tableId;
+  const busted: TableChanges["busted"] = [];
+  const movedAway: TableChanges["movedAway"] = [];
+  for (const id of before) {
+    if (nextIds.includes(id)) continue;
+    const e = t.entrants[id];
+    if (e.place !== undefined) busted.push({ id, name: e.name, place: e.place });
+    else if (!newTable) movedAway.push({ id, name: e.name });
+  }
+  const joined = newTable ? [] : nextIds.filter((id) => !before.includes(id)).map((id) => ({ id, name: t.entrants[id].name }));
+  if (!busted.length && !movedAway.length && !joined.length && !newTable) return undefined;
+  return { handNumber, busted, movedAway, joined, newTable };
 }
 
 export function createSession(settings: Settings): Session {
@@ -162,6 +206,8 @@ export function createTournamentSession(settings: Settings): Session {
     currency: settings.currency,
     paid: settings.paid || undefined,
     handsPerLevel: settings.handsPerLevel || undefined,
+    // Real events run over several days; custom tournaments are played in one sitting.
+    levelsPerDay: settings.eventName && settings.handsPerLevel ? levelsPerDayFor(settings.handsPerLevel) : undefined,
   });
   const table = heroTable(t);
   const match = createMatch({
@@ -199,13 +245,15 @@ export function tournamentSeats(t: TournamentState): SeatInfo[] {
 }
 
 function dealTournamentHand(s: Session): Session {
-  if (!s.tournament || s.roundPending || !heroAlive(s.tournament) || s.tournament.finished) return s;
+  // At the end of a day nobody deals until you come back tomorrow (startNextDay).
+  if (!s.tournament || s.roundPending || !heroAlive(s.tournament) || s.tournament.finished || s.tournament.dayBreak) return s;
   const t = structuredClone(s.tournament);
   const table = heroTable(t);
   const handNumber = s.match.handNumber + 1;
   const config = tableHandConfig(t, table, handNumber, s.match.seed);
   if (config.players.length < 2) return { ...s, tournament: t };
   const hand = startHand(config);
+  const tableChanges = tableChangesFor(t, s.hand, config.players.map((p) => p.id), handNumber, s.tableId);
   const others = config.players.map((p) => p.id).filter((id) => id !== HERO_ID);
   const risk = bubbleFactorFor(t, HERO_ID, others);
   return {
@@ -214,7 +262,18 @@ function dealTournamentHand(s: Session): Session {
     hand,
     match: { ...s.match, handNumber },
     handRisk: { ...s.handRisk, [handNumber]: risk },
+    tableChanges,
+    tableId: table.id,
   };
+}
+
+/** Come back for the next day of a multi-day event and deal its first hand. */
+export function startNextDay(s: Session): Session {
+  if (!s.tournament?.dayBreak) return s;
+  const day = s.tournament.dayBreak.day + 1;
+  const next = dealTournamentHand({ ...s, tournament: nextDayOf(s.tournament) });
+  const c = next.tableChanges;
+  return c?.newTable && c.handNumber === next.hand?.config.handNumber ? { ...next, tableChanges: { ...c, redraw: day } } : next;
 }
 
 export function heroBust(s: Session): boolean {
@@ -280,4 +339,32 @@ export function loadSession(): Session | null {
   } catch {
     return null;
   }
+}
+
+export interface HelpGroup {
+  hands: number;
+  decisions: number;
+  /** Decisions the coach marked as a mistake or small mistake. */
+  mistakes: number;
+}
+
+/**
+ * Your coached decisions split by whether the hand helper was on: so you can
+ * see if you're learning (fewer mistakes without help over time), not just
+ * following suggestions.
+ */
+export function helpSplit(s: Pick<Session, "reviews" | "helped">): { off: HelpGroup; strength: HelpGroup; suggest: HelpGroup } {
+  const out = {
+    off: { hands: 0, decisions: 0, mistakes: 0 },
+    strength: { hands: 0, decisions: 0, mistakes: 0 },
+    suggest: { hands: 0, decisions: 0, mistakes: 0 },
+  };
+  for (const [n, r] of Object.entries(s.reviews)) {
+    if (!r.decisions.length) continue;
+    const g = out[s.helped?.[Number(n)] ?? "off"];
+    g.hands++;
+    g.decisions += r.decisions.length;
+    g.mistakes += r.decisions.filter((d) => d.verdict === "mistake" || d.verdict === "small-mistake").length;
+  }
+  return out;
 }

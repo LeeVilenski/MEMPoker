@@ -8,12 +8,17 @@
  * mentioned afterwards, if they were shown.
  */
 import { prettyCard } from "@/engine/cards";
+import { cardToInt } from "@/engine/fastEval";
 import { applyAction, publicView, startHand } from "@/engine/game";
-import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
+import type { HandState, LogEntry, PlayerAction, PublicHandState } from "@/engine/types";
 import type { OpponentModel } from "./likelihood";
 import { coachingText, isSuitedAce, plainCoaching, sizeDirection, type PlainCoaching } from "./plainCoach";
 import { createRangeBot, SOLID_REG, type OptionEval, type Thought } from "./rangeBot";
-import { rangeStories, type RangeStory } from "./rangeStory";
+import { rangeStories, preflopSummary, type RangeStory } from "./rangeStory";
+import { readRanges } from "./reader";
+import { describeCards, handVsRange, someoneBeatsYou, type HandVsRange } from "./handVsRange";
+import { classifyPurpose, isPreflopAggressor, purposeInput, streetHasBet, type PurposeResult } from "./betPurpose";
+import { conceptOf, type Concept } from "./lessons";
 
 export type Verdict = "good" | "close" | "small-mistake" | "mistake";
 
@@ -23,6 +28,24 @@ export const VERDICT_LABELS: Record<Verdict, string> = {
   "small-mistake": "Small mistake",
   mistake: "Mistake",
 };
+
+/** How your hand stacked up against each player still in, from what you could see. */
+export interface StrengthReport {
+  opponents: {
+    name: string;
+    position: string;
+    /** After the flop: their likely hands split into beats you / you beat. */
+    vs?: HandVsRange;
+    /** Before the flop: the hands their betting points to, e.g. "from AA down to hands like 77, AJs, KQo". */
+    preflop?: string;
+  }[];
+  /** After the flop, when you're likely behind: the next cards that put you ahead, in words ("any Ace or King"). */
+  helps?: { cards: number[]; text: string };
+  /** Two or more opponents after the flop: the chance at least one beats you right now. */
+  someoneBeatsYou?: number;
+  /** The opponent whose betting mattered most (the coach card talks about them). */
+  key?: string;
+}
 
 export interface DecisionReview {
   logIndex: number;
@@ -45,6 +68,12 @@ export interface DecisionReview {
   plan?: "trap" | "set-up-check-raise" | "check-raise" | "check-call";
   /** After you checked: did the opponent bet into you or check behind? */
   followUp?: "they-bet" | "they-checked" | "they-folded" | "they-called";
+  /** Your hand against their likely hands, with examples. */
+  strength?: StrengthReport;
+  /** Why each play: the purpose of what you did and of the best option. */
+  purpose?: { mine: PurposeResult; best: PurposeResult };
+  /** The idea this decision was about (value bet, bluff, price of a call…), for lessons. */
+  concept?: Concept;
   thought: Thought;
 }
 
@@ -210,7 +239,19 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
   const best = opts.reduce((a, b) => (b.ev > a.ev ? b : a));
   const mine = opts.find((o) => sameAction(o.action, took)) ?? best;
   const loss = Math.max(0, best.ev - mine.ev);
-  const verdict = mine === best ? "good" : verdictFor(loss / bb);
+  let verdict = mine === best ? "good" : verdictFor(loss / bb);
+  // Same play, different size (half the pot instead of a third): sizes this close
+  // are judgement calls, so only a real cost is a mistake. A loss under 3% of the
+  // pot is "good", and otherwise it's one step milder.
+  if (verdict !== "good" && mine.action.type === best.action.type && (mine.action.type === "bet" || mine.action.type === "raise")) {
+    const a = (mine.action as { to: number }).to;
+    const b = (best.action as { to: number }).to;
+    const pot = t.context?.pot ?? 0;
+    if (Math.max(a, b) / Math.min(a, b) <= 2) {
+      if (pot > 0 && loss < 0.03 * pot) verdict = "good";
+      else verdict = verdict === "mistake" ? "small-mistake" : verdict === "small-mistake" ? "close" : "good";
+    }
+  }
   const eq = t.equity ?? 0;
   const lines: string[] = [readText(t)];
   lines.push(`With ${t.myCards} (${t.myHand}) you had about ${pct(eq)} equity against everyone.`);
@@ -309,6 +350,11 @@ export function reviewHand(
             ? pushReview(thought, took, logIndex, e.isAllIn)
             : chartReview(thought, took, logIndex)
           : evReview(thought, took, bb, logIndex, e.street);
+      if (thought.kind === "ev") {
+        const view = publicView(s, heroId);
+        d.strength = strengthReport(view, models, thought);
+        d.purpose = purposes(thought, took, hand.log.slice(0, logIndex), heroId, d.strength);
+      }
       decisions.push(d);
       pending.push({ d, took, allIn: e.isAllIn });
     }
@@ -321,8 +367,16 @@ export function reviewHand(
     // Your last decision on an earlier street after the flop, to explain what changed since.
     const prev = decisions.filter((x) => x.logIndex < d.logIndex && x.street !== d.street && x.street !== "preflop" && x.thought.equity !== undefined).at(-1);
     const before = prev ? { street: prev.street, equity: prev.thought.equity! } : undefined;
-    d.coaching = plainCoaching(d.thought, took, d.took, d.best, d.verdict, allIn, { plan: d.plan, followUp: d.followUp, opponent: opponentName(d), before });
+    d.coaching = plainCoaching(d.thought, took, d.took, d.best, d.verdict, allIn, {
+      plan: d.plan,
+      followUp: d.followUp,
+      opponent: opponentName(d),
+      before,
+      strength: d.strength,
+      purpose: d.purpose,
+    });
     d.plain = coachingText(d.coaching);
+    d.concept = conceptOf(d);
   }
 
   // Summary
@@ -358,6 +412,51 @@ export function reviewHand(
     shown: reveal,
     ranges: decisions.length ? rangeStories(hand, heroId, models) : undefined,
   };
+}
+
+/** The opponent the coach talks about: whoever acted on this street, else the first who acted. */
+export function keyOpponentName(t: Thought): string | undefined {
+  return (t.reads.find((r) => r.steps.at(-1)?.street === t.street) ?? t.reads.find((r) => r.steps.length) ?? t.reads[0])?.name;
+}
+
+export function strengthReport(view: PublicHandState, models: Record<string, OpponentModel>, t: Thought): StrengthReport | undefined {
+  const me = view.players.find((p) => p.id === view.viewerId);
+  if (!me?.holeCards || me.holeCards.length < 2) return undefined;
+  const hero = me.holeCards.map(cardToInt) as [number, number];
+  const board = view.board.map(cardToInt);
+  const names = new Set(t.reads.map((r) => r.name));
+  const reads = readRanges(view, models).filter((r) => names.has(r.name));
+  if (!reads.length) return undefined;
+  const opponents = reads.map((r) =>
+    board.length >= 3
+      ? { name: r.name, position: r.position, vs: handVsRange(hero, board, r.weights) }
+      : { name: r.name, position: r.position, preflop: preflopSummary(r.weights, r.steps.at(-1)?.width ?? 1) },
+  );
+  const beats = opponents.filter((o) => o.vs).map((o) => o.vs!.beatsYou.share);
+  // Cards that help: ones that put you ahead of everyone who's likely ahead of you now.
+  let helps: StrengthReport["helps"];
+  const ahead = opponents.filter((o) => o.vs?.outCards && o.vs.beatsYou.share >= 0.2);
+  if (ahead.length && board.length < 5) {
+    const cards = ahead.map((o) => o.vs!.outCards!).reduce((a, b) => a.filter((c) => b.includes(c)));
+    helps = { cards, text: describeCards(cards, [...hero, ...board]) };
+  }
+  return { opponents, key: keyOpponentName(t), someoneBeatsYou: beats.length >= 2 ? someoneBeatsYou(beats) : undefined, ...(helps && { helps }) };
+}
+
+export function purposes(t: Thought, took: PlayerAction, logBefore: LogEntry[], heroId: string, strength?: StrengthReport): DecisionReview["purpose"] {
+  if (!t.options.length) return undefined;
+  const best = t.options.reduce((a, b) => (b.ev > a.ev ? b : a));
+  const mine = t.options.find((o) => sameAction(o.action, took)) ?? best;
+  const key = strength?.opponents.find((o) => o.name === strength.key) ?? strength?.opponents[0];
+  const extra = {
+    outs: key?.vs && (strength?.someoneBeatsYou ?? key.vs.beatsYou.share) >= 0.5 ? (strength?.helps?.cards.length ?? key.vs.yourOuts) : undefined,
+    opponents: t.reads.length,
+    preflopAggressor: isPreflopAggressor(logBefore, heroId),
+    firstBet: !streetHasBet(logBefore, t.street),
+    catchUpShare: key?.vs?.catchUp?.share,
+  };
+  const bestP = classifyPurpose(purposeInput(t, best, { ...extra, best: true }));
+  return { mine: mine === best ? bestP : classifyPurpose(purposeInput(t, mine, extra)), best: bestP };
 }
 
 // ---------------------------------------------------------------------------

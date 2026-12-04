@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { HandAssist } from "@/ai/assist";
 import { PROFILES } from "@/ai/profiles";
 import { modelsFor, trackHands } from "@/ai/tracker";
 import { bubbleFactorFor } from "@/tournament/field";
@@ -14,6 +15,7 @@ import {
   HERO_ID,
   loadSession,
   nextHand as dealNext,
+  startNextDay,
   rebuyHero,
   saveSession,
   tournamentSeats,
@@ -114,6 +116,26 @@ export function useSession() {
       .finally(() => reviewing.current.delete(n));
   }, [hand]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The live hand helper: on your turn, ask the worker how your hand stands (your view only).
+  const helper = session?.settings.helper ?? "off";
+  const [assist, setAssist] = useState<HandAssist | null>(null);
+  useEffect(() => {
+    if (!session || !hand || hand.isComplete || hand.toAct === null || helper === "off") return;
+    if (hand.players[hand.toAct].id !== HERO_ID) return;
+    let cancelled = false;
+    ai.assist({ type: "assist", view: publicView(hand, HERO_ID), models, mode: helper, riskFactor: session.handRisk?.[hand.config.handNumber] ?? 1 })
+      .then((a) => !cancelled && setAssist(a))
+      .catch((err) => console.error("Hand helper failed", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [hand, helper]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only show help for the decision in front of you.
+  const liveAssist =
+    assist && hand && !hand.isComplete && assist.handNumber === hand.config.handNumber && assist.logLength === hand.log.length && assist.mode === helper
+      ? assist
+      : null;
+
   const start = useCallback((settings: Settings) => {
     const s = createSession(settings);
     reviewing.current.clear();
@@ -125,7 +147,13 @@ export function useSession() {
     setSession((s) => {
       if (!s?.hand || s.hand.toAct === null || s.hand.players[s.hand.toAct].id !== HERO_ID) return s;
       try {
-        return applyMove(s, a);
+        const next = applyMove(s, a);
+        // Note which hands you played with help, so your stats can tell them apart.
+        const mode = s.settings.helper;
+        if (mode === "off") return next;
+        const n = s.hand.config.handNumber;
+        const had = s.helped?.[n];
+        return { ...next, helped: { ...s.helped, [n]: had === "suggest" ? "suggest" : mode } };
       } catch (err) {
         console.error(err);
         return s;
@@ -174,8 +202,12 @@ export function useSession() {
     act,
     nextHand: () => setSession((s) => (s ? dealNext(s) : s)),
     rebuy: () => setSession((s) => (s ? rebuyHero(s) : s)),
+    nextDay: () => setSession((s) => (s ? startNextDay(s) : s)),
+    dismissTableNews: () => setSession((s) => (s ? { ...s, tableChanges: undefined } : s)),
     revealSeed: () => setSession((s) => (s ? { ...s, seedRevealed: true } : s)),
     setExplain: (explain: Settings["explain"]) => setSession((s) => (s ? { ...s, settings: { ...s.settings, explain } } : s)),
+    assist: liveAssist,
+    setHelper: (helper: Settings["helper"]) => setSession((s) => (s ? { ...s, settings: { ...s.settings, helper } } : s)),
     quit: () => setSession(null),
   };
 }

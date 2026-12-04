@@ -1,10 +1,11 @@
 /** Plain-English descriptions of log entries, for the hand log and review. */
 import { prettyCard, type Card } from "./cards";
 import type { HandState, LogEntry } from "./types";
-import { seatName } from "@/ai/plain";
+import { potShare, seatName } from "@/ai/plain";
 
 const cards = (cs: Card[]) => cs.map(prettyCard).join(" ");
 const pct = (x: number) => `${Math.round(x * 100)}%`;
+const n0 = (x: number) => x.toLocaleString("en-GB");
 const STREET: Record<string, string> = { flop: "Flop", turn: "Turn", river: "River", preflop: "Preflop" };
 
 /** `friendly`: plain seat names ("Dealer", "Big blind", "Early") and fewer numbers. */
@@ -26,16 +27,20 @@ export function describeEntry(e: LogEntry, state: Pick<HandState, "players" | "c
         case "call":
           return friendly ? `${who(e.playerId)} calls ${e.amount}${allIn}` : `${who(e.playerId)} calls ${e.amount}${allIn} · pot odds ${pct(e.potOdds ?? 0)}`;
         case "bet":
-          return `${who(e.playerId)} bets ${e.to} (${pct(e.potFraction ?? 0)} ${friendly ? "of the pot" : "pot"})${allIn}`;
+          return friendly
+            ? `${who(e.playerId)} bets ${n0(e.to)} (${potShare((e.potFraction ?? 0) * 100, 100)})${allIn}`
+            : `${who(e.playerId)} bets ${e.to} (${pct(e.potFraction ?? 0)} pot)${allIn}`;
         case "raise":
           return e.street === "preflop"
             ? `${who(e.playerId)} raises to ${e.to} (${+(e.to / state.config.bigBlind).toFixed(1)}${friendly ? "× the big blind" : " BB"})${allIn}`
-            : `${who(e.playerId)} raises to ${e.to} (${pct(e.potFraction ?? 0)} pot)${allIn}`;
+            : friendly
+              ? `${who(e.playerId)} raises to ${n0(e.to)} (raising by ${potShare((e.potFraction ?? 0) * 100, 100)})${allIn}`
+              : `${who(e.playerId)} raises to ${e.to} (${pct(e.potFraction ?? 0)} pot)${allIn}`;
       }
       return "";
     }
     case "street":
-      return `— ${STREET[e.street]}: ${cards(e.board)} · pot ${e.pot}`;
+      return `— ${STREET[e.street]}: ${cards(e.board)} · pot ${friendly ? n0(e.pot) : e.pot}`;
     case "uncalled":
       return `${e.amount} uncalled returned to ${who(e.playerId)}`;
     case "showdown":

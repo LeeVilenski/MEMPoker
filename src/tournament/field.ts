@@ -28,6 +28,11 @@ export interface TournamentConfig {
   paid?: number;
   /** Overrides the structure's hands per level. */
   handsPerLevel?: number;
+  /**
+   * Live events play over several days: after this many levels everyone bags
+   * their chips and comes back tomorrow. Unset for one-sitting tournaments.
+   */
+  levelsPerDay?: number;
 }
 
 export interface Entrant {
@@ -81,6 +86,55 @@ export interface TournamentState {
   levelUpNext?: boolean;
   /** Hand-for-hand play on the money bubble: every table plays one hand at a time. */
   handForHand?: boolean;
+  /** Set at the end of a playing day (multi-day events) until you start the next day. */
+  dayBreak?: DayBreak;
+  /** Players left when the current day started. */
+  dayStartRemaining?: number;
+}
+
+export interface DayBreak {
+  /** The day that just finished (1 = Day 1). */
+  day: number;
+  /** Players left when it started, and now. */
+  startRemaining: number;
+  remaining: number;
+  /** Your bagged stack and place in the chip counts. */
+  stack: number;
+  rank: number;
+  average: number;
+}
+
+/** Which day of a multi-day event it is (1 for single-day tournaments). */
+export function dayOf(t: Pick<TournamentState, "config" | "levelIndex">): number {
+  const per = t.config.levelsPerDay;
+  return per ? Math.floor(t.levelIndex / per) + 1 : 1;
+}
+
+/** Levels left in today's play, or undefined for single-day tournaments. */
+export function levelsLeftToday(t: Pick<TournamentState, "config" | "levelIndex">): number | undefined {
+  const per = t.config.levelsPerDay;
+  return per ? per - (t.levelIndex % per) : undefined;
+}
+
+/** Live play: about ten hours a day. Levels per day for an event with this many hands per two-hour level-equivalent. */
+export function levelsPerDayFor(handsPerLevel: number): number {
+  // 24 hands ≈ a 2-hour level (see presets), so a 10-hour day is about 120 hands.
+  return Math.max(1, Math.round(120 / handsPerLevel));
+}
+
+/** Come back tomorrow: clear the day break so dealing can continue. */
+export function startNextDay(prev: TournamentState): TournamentState {
+  if (!prev.dayBreak) return prev;
+  const t = structuredClone(prev);
+  t.dayBreak = undefined;
+  t.dayStartRemaining = t.remaining;
+  // Each new day starts with a fresh draw for seats: everyone moves to a new table.
+  // New table ids, so nothing carries over from yesterday's tables.
+  const alive = Object.values(t.entrants).filter((e) => e.place === undefined).map((e) => e.id);
+  const firstId = Math.max(-1, ...t.tables.map((x) => x.id)) + 1;
+  t.tables = drawSeats(alive, t.config.tableSize, createRng(`${t.config.seed}/day/${dayOf(t)}`), t.entrants, firstId);
+  t.feed.push({ hand: t.round, kind: "info", text: `Day ${dayOf(t)} begins: ${t.remaining.toLocaleString()} players return, and seats are redrawn.` });
+  return t;
 }
 
 const FIRST = ["Dave", "Priya", "Marco", "Sian", "Kofi", "Hannah", "Tomasz", "Aisha", "Gareth", "Mei", "Olu", "Bex", "Rhys", "Nina", "Callum", "Yusuf", "Jess", "Arjun", "Leah", "Sam", "Ines", "Femi", "Kate", "Luis", "Zara", "Owen", "Chloe", "Raj", "Ellie", "Ben", "Ana", "Jamal", "Grace", "Mo", "Freya", "Dan", "Lena", "Tariq", "Holly", "Ivan", "Amir", "Beth", "Carlos", "Dina", "Eli", "Fatima", "Gus", "Hana", "Isaac", "Jo", "Kai", "Lola", "Max", "Noor", "Oscar", "Pia", "Quinn", "Rosa", "Seb", "Tess", "Uma", "Vik", "Wren", "Xavi", "Yara", "Zack", "Alba", "Bruno", "Cleo", "Dev", "Elsa", "Finn", "Gia", "Hugo", "Ida", "Jack", "Kira", "Leo", "Mara", "Ned", "Ola", "Paul", "Rae", "Sol", "Theo", "Una", "Vera", "Will", "Yuki", "Ziggy", "Abe", "Bea", "Cal", "Dot", "Emi", "Flo", "Gil", "Hal", "Ivy", "Joy"];
@@ -102,6 +156,28 @@ export function formatMoney(x: number, currency: Currency = "£"): string {
 export const levelHands = (t: Pick<TournamentState, "config">) => t.config.handsPerLevel ?? SPEEDS[t.config.speed].handsPerLevel;
 
 const money = (t: TournamentState, x: number) => formatMoney(x, t.config.currency);
+
+/**
+ * Random seating, tables filled as evenly as possible (the opening draw, and
+ * the redraw at the start of each day). Table ids start at `firstId`.
+ */
+function drawSeats(ids: string[], tableSize: number, rng: Rng, entrants: Record<string, Entrant>, firstId: number): SimTable[] {
+  const shuffled = ids.slice();
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const numTables = Math.ceil(ids.length / tableSize);
+  const tables: SimTable[] = Array.from({ length: numTables }, (_, k) => ({ id: firstId + k, seats: Array(tableSize).fill(null), button: -1 }));
+  shuffled.forEach((id, k) => {
+    const t = tables[k % numTables];
+    const seat = Math.floor(k / numTables);
+    t.seats[seat] = id;
+    entrants[id].tableId = t.id;
+    entrants[id].seat = seat;
+  });
+  return tables;
+}
 
 export function createTournament(config: TournamentConfig, heroName = "You", heroId = "you"): TournamentState {
   const rng = createRng(`${config.seed}/setup`);
@@ -133,21 +209,7 @@ export function createTournament(config: TournamentConfig, heroName = "You", her
     ids.push(id);
   }
 
-  // Random seating, tables filled as evenly as possible.
-  const shuffled = ids.slice();
-  for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-  }
-  const numTables = Math.ceil(n / config.tableSize);
-  const tables: SimTable[] = Array.from({ length: numTables }, (_, id) => ({ id, seats: Array(config.tableSize).fill(null), button: -1 }));
-  shuffled.forEach((id, k) => {
-    const t = tables[k % numTables];
-    const seat = Math.floor(k / numTables);
-    t.seats[seat] = id;
-    entrants[id].tableId = t.id;
-    entrants[id].seat = seat;
-  });
+  const tables = drawSeats(ids, config.tableSize, rng, entrants, 0);
 
   const levels = blindLevels(60);
   return {
@@ -407,6 +469,20 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
     t.levelIndex++;
     t.handsAtLevel = 0;
     const lv = currentLevel(t);
+    const per = t.config.levelsPerDay;
+    // End of a playing day: bag and tag. The final table plays to a finish.
+    if (per && t.levelIndex % per === 0 && heroAlive(t) && t.tables.length > 1) {
+      const rank = standings(t).findIndex((e) => e.id === t.heroId) + 1;
+      t.dayBreak = {
+        day: t.levelIndex / per,
+        startRemaining: t.dayStartRemaining ?? t.config.field,
+        remaining: t.remaining,
+        stack: t.entrants[t.heroId].stack,
+        rank,
+        average: averageStack(t),
+      };
+      t.feed.push({ hand: t.round, kind: "info", text: `End of Day ${t.dayBreak.day}: ${t.remaining.toLocaleString()} players bag their chips.` });
+    }
     t.feed.push({ hand: t.round, kind: "level", text: `Level ${lv.level}: blinds ${lv.sb.toLocaleString()}/${lv.bb.toLocaleString()}, ante ${lv.ante.toLocaleString()}` });
   }
   t.history.push({ hand: t.round, stack: t.entrants[t.heroId].stack, avg: averageStack(t), left: t.remaining, level: currentLevel(t).level });

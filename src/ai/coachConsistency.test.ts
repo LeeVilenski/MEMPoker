@@ -182,7 +182,7 @@ describe("bet sizing", () => {
     const big = t.options.find((o) => o.label === "Bet 3000")!;
     big.ev = small.ev + 220;
     const c = plainCoaching(t, small.action, small.label, big.label, "small-mistake", false);
-    expect(c.headline).toBe("Right idea, but bet bigger: betting 3,000 was better than 1,000.");
+    expect(c.headline).toBe("Right idea, but bet bigger: betting 1½ times the pot (3,000) was better than half the pot (1,000).");
     expect(c.maths).toMatch(/Betting 1,000 \(half the pot\): they'd fold .*Betting 3,000 \(1½ times the pot\)/);
     expect(c.maths).toMatch(/Why bigger: you're ahead/);
     expect(c.maths).toMatch(/about 220 chips more/);

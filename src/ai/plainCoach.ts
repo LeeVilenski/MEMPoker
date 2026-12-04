@@ -8,8 +8,18 @@
 import type { PlayerAction } from "@/engine/types";
 import { CLASS_PERCENTILE } from "./combos";
 import { openWidth } from "./likelihood";
-import { chance, handName, plainHolding } from "./plain";
+import { chance, fractionText, handName, outsChance, plainHolding, potShare, priceSentence, raiseShare, bluffSentence, timesIn } from "./plain";
 import type { OpponentSummary, OptionEval, Thought } from "./rangeBot";
+import type { HandVsRange, LadderRung, RungKey } from "./handVsRange";
+import type { PurposeResult } from "./betPurpose";
+
+/** What the coach worked out about each opponent (see coach.ts StrengthReport). */
+export interface StrengthContext {
+  opponents: { name: string; position: string; vs?: HandVsRange; preflop?: string }[];
+  someoneBeatsYou?: number;
+  key?: string;
+  helps?: { cards: number[]; text: string };
+}
 
 export type PlainVerdict = "good" | "close" | "small-mistake" | "mistake";
 
@@ -21,6 +31,10 @@ export interface PlanContext {
   opponent?: string;
   /** Your previous decision on an earlier street: how often you'd have won then. */
   before?: { street: string; equity: number };
+  /** Your hand against each opponent's likely hands. */
+  strength?: StrengthContext;
+  /** The purpose of your play and of the best play. */
+  purpose?: { mine: PurposeResult; best: PurposeResult };
 }
 
 export interface PlainCoaching {
@@ -38,6 +52,12 @@ export interface PlainCoaching {
   image?: string;
   /** What the decision mostly came down to; shown first. Before the flop it's usually your cards. */
   focus?: "hand" | "table";
+  /** How your hand stacks up against what they likely have, with example hands (after the flop). */
+  strength?: string;
+  /** What it costs and what it has to achieve: call price, or what a bluff needs. */
+  price?: string;
+  /** Why the best play is best: its purpose (value, bluff, c-bet…) with example hands. */
+  why?: string;
 }
 
 type Feel = "monster" | "strong" | "unsure" | "chasing" | "weak";
@@ -60,6 +80,11 @@ const FEEL_TEXT: Record<Feel, string> = {
   weak: "they're feeling weak",
 };
 
+/** 75 → "three-quarters of the pot". */
+function potShareWords(pct: number): string {
+  return potShare(pct, 100);
+}
+
 /** "Bet 200 (75% pot) on the river" → what they did, in a few words. */
 function describeMove(text: string): { verb: "bet" | "raise" | "call" | "check" | "allin" | "other"; big: boolean; small: boolean; phrase: string } {
   const allIn = /all-in/i.test(text);
@@ -69,18 +94,25 @@ function describeMove(text: string): { verb: "bet" | "raise" | "call" | "check" 
   const street = text.match(/on the (\w+)/)?.[1] ?? text.match(/^Checked the (flop|turn|river)/)?.[1];
   const when = street ? ` on the ${street}` : "";
   if (allIn) return { verb: "allin", big, small: false, phrase: `went all-in${when}` };
-  if (/^bet/i.test(text)) return { verb: "bet", big, small, phrase: `${big ? "bet big" : small ? "made a small bet" : "bet"}${when}` };
+  if (/^bet/i.test(text)) {
+    const size = Number.isFinite(potShare) && /\(\d+% pot\)/.test(text) ? potShareWords(potShare) : big ? "big" : small ? "small" : "";
+    return { verb: "bet", big, small, phrase: `bet ${size}${when}`.replace("bet  ", "bet ") };
+  }
   if (/^opened/i.test(text)) return { verb: "raise", big: true, small: false, phrase: "raised first, before the flop" };
   if (/^raised over a limp/i.test(text)) return { verb: "raise", big: true, small: false, phrase: "raised after someone just called" };
   if (/^raised|^\d-bet/i.test(text)) return { verb: "raise", big: true, small: false, phrase: `${/^\d-bet/.test(text) ? "re-raised" : "raised"}${when || (/from /.test(text) ? " before the flop" : "")}` };
   if (/^limped/i.test(text)) return { verb: "call", big: false, small: true, phrase: "just called the big blind" };
-  if (/^called/i.test(text)) return { verb: "call", big, small, phrase: `called${when || (/from /.test(text) ? " before the flop" : "")}` };
+  if (/^called/i.test(text)) {
+    const facing = Number(text.match(/\((\d+)% pot bet/)?.[1] ?? NaN);
+    const size = Number.isFinite(facing) ? ` a bet of ${potShareWords(facing)}` : "";
+    return { verb: "call", big, small, phrase: `called${size}${when || (/from /.test(text) ? " before the flop" : "")}` };
+  }
   if (/^checked/i.test(text)) return { verb: "check", big: false, small: false, phrase: /option/.test(text) ? "checked instead of raising" : `checked${when}` };
   return { verb: "other", big: false, small: false, phrase: "played along" };
 }
 
 /** How the opponent who mattered most is feeling, judged from their last move. */
-function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean } {
+function tableLine(t: Thought, strength?: StrengthContext): { line: string; feel: Feel; smallBet?: boolean } {
   // The player who just acted on this street matters most; otherwise the first one who acted.
   const read = t.reads.find((r) => r.steps.at(-1)?.street === t.street) ?? t.reads.find((r) => r.steps.length) ?? t.reads[0];
   if (!read) return { line: "Nobody had shown much yet, so there was little to go on.", feel: "unsure" };
@@ -116,6 +148,8 @@ function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean }
     default:
       line = `${read.name} hasn't shown much yet, so it's hard to tell how they feel.`;
   }
+  const examples = handsLike(strength?.opponents.find((o) => o.name === read.name));
+  if (examples) line += ` ${examples}`;
   const rest = t.reads.filter((x) => x !== read && x.steps.length);
   if (rest.length) {
     const more = rest.slice(0, 2).map((x) => ((ph) => `${x.steps.at(-1)!.street !== t.street && !/before the flop|on the /.test(ph) ? "Earlier, " : ""}${x.name} ${ph}.`)(describeMove(x.steps.at(-1)!.text).phrase)).join(" ");
@@ -251,18 +285,28 @@ export function sizeDirection(took: string, best: string): "bigger" | "smaller" 
   return b > a ? "bigger" : "smaller";
 }
 
-function headlineFor(verdict: PlainVerdict, took: string, best: string): string {
+function headlineFor(verdict: PlainVerdict, took: string, best: string, t?: Thought): string {
   const tookType = typeOf(took);
   const bestType = typeOf(best);
+  // "a third of the pot (800)": sizes in terms of the pot, chips in brackets.
+  const c = t?.context;
+  const sized = (label: string) => {
+    const x = amountOf(label);
+    if (x === undefined) return label;
+    if (!c || c.pot <= 0) return x.toLocaleString("en-GB");
+    return `${raiseShare(x, c.heroCommittedStreet, c.callAmount, c.pot)} (${x.toLocaleString("en-GB")})`;
+  };
   if (verdict === "good") return `Good ${tookType === "all-in" ? "all-in" : tookType === "check" ? "check" : tookType === "call" ? "call" : tookType === "fold" ? "fold" : tookType}.`;
   if (verdict === "close" && (took === best || (tookType === bestType && !/\d/.test(best)))) return `Close call: this hand is borderline here, but ${tookType === "raise" ? "raising" : tookType === "fold" ? "folding" : tookType === "call" ? "calling" : tookType === "check" ? "checking" : "it"} is fine.`;
+  if (verdict === "close" && tookType === bestType && amountOf(best) !== undefined && amountOf(took) !== undefined)
+    return `Close call: ${tookType === "raise" ? "raising" : "betting"} ${sized(best)} was a touch better than ${sized(took)}.`;
   if (verdict === "close" && tookType === bestType) return `Close call: ${best.replace(/^Raise to/, "raising to").replace(/^Bet/, "betting")} was a touch better.`;
   if (verdict === "close") return `Close call: ${SHOULD[bestType] ? `you could have ${SHOULD[bestType]}` : best} instead.`;
   if (tookType === bestType) {
     const dir = sizeDirection(took, best);
     const verb = tookType === "raise" ? "raise" : "bet";
     return dir
-      ? `Right idea, but ${verb} ${dir}: ${verb === "raise" ? "raising to" : "betting"} ${amountOf(best)!.toLocaleString("en-GB")} was better than ${amountOf(took)!.toLocaleString("en-GB")}.`
+      ? `Right idea, but ${verb} ${dir}: ${verb === "raise" ? "raising" : "betting"} ${sized(best)} was better than ${sized(took)}.`
       : `Right idea, wrong size: ${best} was better.`;
   }
   return `You should have ${SHOULD[bestType] ?? best.toLowerCase()}.`;
@@ -325,7 +369,7 @@ function chartCoaching(t: Thought, took: PlayerAction, verdict: PlainVerdict, to
   const headline =
     edge && !suitedAce && took.type === "raise" && verdict === "close"
       ? "Close call: raising and folding are about equal with this hand here. Either is fine; just don't limp."
-      : headlineFor(verdict, tookLabel, best);
+      : headlineFor(verdict, tookLabel, best, t);
   return { headline, table, you, tip, focus: "hand" };
 }
 
@@ -370,11 +414,281 @@ export function plainCoaching(
   wasAllIn: boolean,
   ctx: PlanContext = {},
 ): PlainCoaching {
+  const c = baseCoaching(t, took, tookLabel, best, verdict, wasAllIn, ctx);
+  if (t.kind === "chart") return c;
+  const key = keyOf(ctx.strength);
+  const strength = strengthText(ctx.strength, t);
+  const price = priceText(t, tookLabel, best, verdict, ctx.purpose);
+  const why = whyText(t, tookLabel, best, verdict, ctx.purpose, key?.vs);
+  return { ...c, ...(strength && { strength }), ...(price && { price }), ...(why && { why }) };
+}
+
+/**
+ * The concrete rows for a decision you haven't made yet (the live hand
+ * helper): how strong your hand is, what they likely have, the price, and,
+ * when asked, why the best play is best.
+ */
+export function liveRows(
+  t: Thought,
+  strength: StrengthContext | undefined,
+  best?: { label: string; purpose?: PurposeResult },
+): Pick<PlainCoaching, "strength" | "price" | "why" | "table"> {
+  const key = keyOf(strength);
+  const table = tableLine(t, strength).line;
+  const out: Pick<PlainCoaching, "strength" | "price" | "why" | "table"> = { table };
+  const st = strengthText(strength, t);
+  if (st) out.strength = st;
+  // Facing a bet the price is the same whatever you choose; otherwise it's about the suggested bet.
+  const facing = (t.context?.callAmount ?? 0) > 0;
+  const price = facing || best ? priceText(t, best?.label ?? "", best?.label ?? "", "good", best?.purpose ? { mine: best.purpose, best: best.purpose } : undefined) : undefined;
+  if (price) out.price = price;
+  if (best?.purpose) {
+    const why = whyText(t, best.label, best.label, "good", { mine: best.purpose, best: best.purpose }, key?.vs);
+    if (why) out.why = why;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Hands, prices and reasons: the concrete rows
+// ---------------------------------------------------------------------------
+
+const RUNG_NOUN: Record<RungKey, string> = {
+  "straight-flush": "a straight flush",
+  quads: "four of a kind",
+  "full-house": "a full house",
+  flush: "a flush",
+  straight: "a straight",
+  trips: "three of a kind",
+  "two-pair": "two pair",
+  "top-pair": "top pair",
+  "lower-pair": "a smaller pair",
+  draw: "a draw",
+  nothing: "nothing yet",
+};
+
+function keyOf(strength?: StrengthContext) {
+  return strength?.opponents.find((o) => o.name === strength.key) ?? strength?.opponents[0];
+}
+
+/** "AJs" → "A-J suited", "77" → "7-7", "KQo" → "K-Q". */
+function classShort(cls: string): string {
+  const r = (x: string) => (x === "T" ? "10" : x);
+  if (cls.length === 2) return `${r(cls[0])}-${r(cls[1])}`;
+  return `${r(cls[0])}-${r(cls[1])}${cls[2] === "s" ? " suited" : ""}`;
+}
+
+/** "About 15% of hands: from AA down to hands like 77, A9s, KJo." → words, no percentages. */
+function preflopWords(summary: string): string | undefined {
+  const body = summary.replace(/^About \d+% of hands: /, "").replace(/\.$/, "");
+  if (body === summary || /^No hands/.test(summary)) return undefined;
+  const words = body.replace(/\b([2-9TJQKA]{2}[so]?)\b/g, (m) => classShort(m));
+  return /^from /.test(words) ? `Hands that play like this go ${words}.` : `Hands that play like this: ${words}.`;
+}
+
+/** One line of example hands for an opponent: "Hands that play like this: three of a kind (8♦8♠), top pair (K♣J♣)…" */
+function handsLike(o?: StrengthContext["opponents"][number]): string | undefined {
+  if (!o) return undefined;
+  // After the flop the strength row names the hands; here only before it.
+  return o.preflop ? preflopWords(o.preflop) : undefined;
+}
+
+/** "Kofi checked on the flop", "Paul called before the flop and hasn't acted yet on the flop". */
+function didWhat(read: OpponentSummary | undefined, street: string): string {
+  const last = read?.steps.at(-1);
+  if (!last) return "hasn't acted yet";
+  const ph = describeMove(last.text).phrase;
+  if (last.street === street) return ph;
+  const when = /before the flop|on the /.test(ph) ? ph : `${ph} ${last.street === "preflop" ? "before the flop" : `on the ${last.street}`}`;
+  return `${when}, and hasn't acted yet on the ${street}`;
+}
+
+/** "K♣Q♣" → "K-Q": suits only matter for flushes. */
+function ranksOnly(combo: string): string {
+  const m = combo.match(/^(10|[2-9JQKA])[♣♦♥♠]\uFE0E?(10|[2-9JQKA])[♣♦♥♠]\uFE0E?$/);
+  return m ? `${m[1]}-${m[2]}` : combo;
+}
+
+/** Suits only when they matter: "10♥9♥" (same suit: a flush draw) stays, "Q♣9♦" → "Q-9". */
+function drawText(combo: string): string {
+  const suits = combo.match(/[♣♦♥♠]/g);
+  return suits && suits.length === 2 && suits[0] === suits[1] ? combo : ranksOnly(combo);
+}
+
+/** "a, b and c". */
+function listAnd(xs: string[]): string {
+  return xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "";
+}
+
+/** The hands that beat you, across everyone still in: "any Jack (Q-J, J-10), a pocket pair (6-6)". */
+function whatBeatsYou(strength: StrengthContext): string | undefined {
+  const all = new Map<string, { share: number; examples: string[] }>();
+  const opps = strength.opponents.filter((o) => o.vs);
+  for (const o of opps) {
+    for (const g of o.vs!.beatsBy) {
+      const m = all.get(g.label) ?? { share: 0, examples: [] };
+      m.share += g.share / opps.length;
+      for (const e of g.examples) if (!m.examples.includes(e)) m.examples.push(e);
+      all.set(g.label, m);
+    }
+  }
+  const groups = [...all.entries()].filter(([, g]) => g.share >= 0.015).sort((a, b) => b[1].share - a[1].share).slice(0, 5);
+  if (!groups.length) return undefined;
+  return groups.map(([label, g]) => (g.examples.length ? `${label} (${g.examples.slice(0, 2).join(", ")})` : label)).join(", ");
+}
+
+/**
+ * How your hand stacks up, one short line at a time (lines split by "\n"):
+ * the verdict, what beats you, one line per player, and the cards that help.
+ */
+function strengthText(strength: StrengthContext | undefined, t: Thought): string | undefined {
+  const key = keyOf(strength);
+  if (!strength || !key?.vs) return undefined;
+  const opps = strength.opponents.filter((o) => o.vs);
+  const lines: string[] = [];
+  const multi = opps.length >= 2 && strength.someoneBeatsYou !== undefined;
+  const beaten = multi ? strength.someoneBeatsYou! : key.vs.beatsYou.share;
+  const you = key.vs.yourHand;
+
+  // 1. The verdict.
+  const lead = beaten >= 0.6 ? "You're probably behind" : beaten <= 0.35 ? "You're probably ahead" : "It's close";
+  if (multi && beaten < 0.05) {
+    lines.push(`You're well ahead. You have ${you}, and almost nothing they'd play this way beats it.`);
+  } else if (multi) {
+    lines.push(`${lead}. You have ${you}, and one of the ${opps.length} players beats it right now about ${timesIn(beaten)}.`);
+  } else if (beaten < 0.03 && key.vs.ties.share >= 0.2) {
+    const same = [...new Set(key.vs.ties.examples.map(ranksOnly))].slice(0, 2).join(" or ");
+    lines.push(`You can't lose much. You have ${you}: almost nothing ${key.name} would play this way beats it, but about ${fractionText(key.vs.ties.share)} of their hands are the same hand${same ? ` (${same})` : ""}, and then you'd split the pot.`);
+  } else if (beaten < 0.03) {
+    lines.push(`You're well ahead. You have ${you}, and almost nothing ${key.name} would play this way beats it.`);
+  } else {
+    lines.push(`${lead}. You have ${you}, and about ${fractionText(beaten)} of the hands ${key.name} would play this way beat it right now.`);
+  }
+
+  // 2. What beats you, in words.
+  const beats = whatBeatsYou(strength);
+  if (beats) lines.push(`What beats you: ${beats}.`);
+
+  // 3. Each player: what they did, and how often they hold one of those hands.
+  if (multi) {
+    for (const o of opps) {
+      const read = t.reads.find((r) => r.name === o.name);
+      const share = o.vs!.beatsYou.share;
+      const how = share < 0.03 ? "almost never has you beaten" : `has you beaten about ${timesIn(share)}`;
+      lines.push(`${o.name} ${didWhat(read, t.street)}: ${how}.`);
+    }
+  } else {
+    const read = t.reads.find((r) => r.name === key.name);
+    if (read?.steps.length) lines.push(`${key.name} ${didWhat(read, t.street)}.`);
+  }
+
+  // 3b. Behind on paper, but not against everything: what you still beat (bluffs, draws, weaker pairs).
+  const facing = (t.context?.callAmount ?? 0) > 0;
+  if (beaten >= 0.35 && facing && key.vs.youBeat.share >= 0.05) {
+    const ex = [...new Set(key.vs.youBeat.examples.map(drawText))].slice(0, 3).join(", ");
+    lines.push(`But you still beat about ${fractionText(key.vs.youBeat.share)} of them${ex ? `, like ${ex}` : ""}: players do sometimes bet like this with a draw or a bluff.`);
+  }
+
+  // 4. Cards that help, when you're behind.
+  const left = t.context?.board.length ?? 0;
+  if (beaten >= 0.35 && strength.helps && left < 5) {
+    const n = strength.helps.cards.length;
+    if (n === 0) lines.push("Few cards help you: you need to improve a lot.");
+    else if (strength.helps.text) {
+      const c = outsChance(n, left);
+      lines.push(`Cards that help: ${strength.helps.text} (${n} card${n > 1 ? "s" : ""}) would probably put you ahead. That's about ${timesIn(c.next)} on the next card.`);
+    }
+  }
+
+  // 5. Ahead but they can catch up.
+  if (beaten < 0.5 && key.vs.catchUp && key.vs.catchUp.share >= 0.1 && left < 5) {
+    lines.push(`Careful: some hands you beat now can catch up on the next card, like ${[...new Set(key.vs.catchUp.examples.map(drawText))].slice(0, 2).join(" or ")}.`);
+  }
+  return lines.join("\n");
+}
+
+const n0p = (x: number) => Math.round(x).toLocaleString("en-GB");
+
+/** The price row: what a call costs and needs, or what a bet has to achieve. */
+function priceText(t: Thought, tookLabel: string, best: string, verdict: PlainVerdict, purpose?: PlanContext["purpose"]): string | undefined {
+  const c = t.context;
+  if (!c || (t.pots && t.pots.length > 1)) return undefined;
+  if (c.callAmount > 0) {
+    // Their bet as a share of the pot, when it's a plain bet into you.
+    // Before the flop a raise is sized against the blinds, not the pot, so skip the comparison there.
+    const theirBet = t.street !== "preflop" && c.heroCommittedStreet === 0 && c.pot > c.callAmount ? c.callAmount : undefined;
+    return priceSentence(c.callAmount, c.pot, theirBet);
+  }
+  // Nobody bet yet: talk about the bet that mattered (yours if it was right, else the better one).
+  const label = verdict === "good" ? tookLabel : best;
+  const o = t.options.find((x) => x.label === label);
+  if (!o || (o.action.type !== "bet" && o.action.type !== "raise")) return undefined;
+  const x = o.action.to - c.heroCommittedStreet;
+  const p = verdict === "good" ? purpose?.mine : purpose?.best;
+  if (p && (p.purpose === "bluff" || p.purpose === "c-bet" || p.purpose === "semi-bluff")) {
+    const folds = o.foldEquity !== undefined ? ` They'd fold about ${timesIn(o.foldEquity)}.` : "";
+    return `${bluffSentence(x, c.pot)}${folds}`;
+  }
+  return `A bet of ${n0p(x)} is ${potShare(x, c.pot)} (${n0p(c.pot)} in the middle).`;
+}
+
+const PURPOSE_NOUN: Partial<Record<PurposeResult["purpose"], string>> = {
+  value: "a value bet",
+  protection: "a protection bet",
+  "semi-bluff": "a semi-bluff",
+  "c-bet": "a continuation bet",
+  bluff: "a bluff",
+  trap: "a trap",
+  "pot-control": "pot control",
+  "free-card": "taking a free card",
+  "give-up": "giving up on this pot unless you improve",
+};
+
+const VERB_ING: Record<string, string> = { fold: "Folding", check: "Checking", call: "Calling", bet: "Betting", raise: "Raising", "all-in": "Going all-in" };
+
+/** The why row: the purpose of the best play, with the hands that make it work. */
+function whyText(t: Thought, tookLabel: string, best: string, verdict: PlainVerdict, purpose: PlanContext["purpose"], vs?: HandVsRange): string | undefined {
+  if (!purpose) return undefined;
+  const right = verdict === "good" ? purpose.mine : purpose.best;
+  const rightLabel = verdict === "good" ? tookLabel : best;
+  const verb = VERB_ING[typeOf(rightLabel)] ?? rightLabel;
+  const noun = PURPOSE_NOUN[right.purpose];
+  let text = noun ? `${verb} here is ${noun}. ${right.reason}` : right.reason;
+  if (vs) {
+    const ex = (xs: string[]) => [...new Set(xs.map(ranksOnly))].slice(0, 2).join(" and ");
+    const beatsEx = vs.beatsBy.slice(0, 2).map((g) => (g.examples[0] ? `${g.label} (${g.examples[0]})` : g.label));
+    if (right.purpose === "value" && vs.youBeat.examples.length) text += ` Hands like ${ex(vs.youBeat.examples)} can call, and you beat them.`;
+    else if ((right.purpose === "bluff" || right.purpose === "semi-bluff") && vs.beatsYou.examples.length && vs.beatsYou.share >= 0.1)
+      text += ` It works when hands that beat you, like ${listAnd(beatsEx)}, fold.`;
+    else if (right.purpose === "c-bet") {
+      const missed = vs.ladder.find((r) => r.key === "nothing" && r.share >= 0.1);
+      if (missed?.examples.length) text += ` Their hands that missed, like ${ex(missed.examples)}, usually fold.`;
+    } else if ((right.purpose === "pot-control" || right.purpose === "free-card") && beatsEx.length) text += ` If you bet, hands like ${listAnd(beatsEx)} call, and they beat you.`;
+    else if (right.purpose === "fold" && beatsEx.length && vs.beatsYou.share >= 0.3) text += ` Their betting points to hands like ${listAnd(beatsEx)}.`;
+  }
+  // You had the wrong idea: name what your play was, so the difference is clear.
+  if (verdict !== "good" && verdict !== "close" && purpose.mine.purpose !== purpose.best.purpose) {
+    const mineType = typeOf(tookLabel);
+    if (mineType === "bet" || mineType === "raise" || mineType === "all-in")
+      text = `Your ${mineType === "all-in" ? "all-in" : mineType} was ${PURPOSE_NOUN[purpose.mine.purpose] ?? "a bet"}, but that didn't fit here. ${text}`;
+  }
+  return text;
+}
+
+function baseCoaching(
+  t: Thought,
+  took: PlayerAction,
+  tookLabel: string,
+  best: string,
+  verdict: PlainVerdict,
+  wasAllIn: boolean,
+  ctx: PlanContext = {},
+): PlainCoaching {
   if (t.kind === "chart" && t.chart) return chartCoaching(t, took, verdict, tookLabel, best, wasAllIn);
   const planned = planCoaching(t, verdict, tookLabel, best, ctx);
   if (planned) return { ...planned, image: planned.image ?? (ctx.plan === "check-raise" ? imageLine(t) : undefined), maths: planned.maths ?? mathsLine(t, tookLabel, best, ctx) };
 
-  const { line: table, feel, smallBet } = tableLine(t);
+  const { line: table, feel, smallBet } = tableLine(t, ctx.strength);
   const eq = t.equity ?? 0;
   const need = t.requiredEquity ?? t.potOdds;
   const holding = t.street === "preflop" ? handName(t.myHand) : withArticle(plainHolding(t.myHand));
@@ -492,7 +806,7 @@ export function plainCoaching(
   }
 
   const image = aggressive(tookType) || aggressive(bestType) ? imageLine(t) : undefined;
-  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, image, maths, focus: preflop ? "hand" : "table" };
+  return { headline: headlineFor(verdict, tookLabel, best, t), table, you, tip, image, maths, focus: preflop ? "hand" : "table" };
 }
 
 const n0 = (x: number) => Math.round(x).toLocaleString("en-GB");
@@ -627,18 +941,6 @@ function mathsLine(t: Thought, tookLabel: string, best: string, ctx: PlanContext
   return parts.length ? parts.join(" ") : undefined;
 }
 
-/** A bet's size next to the pot, in words: "half the pot", "1½ times the pot". */
-function potShare(x: number, pot: number): string {
-  const r = x / pot;
-  const words: [number, string][] = [
-    [0.25, "a quarter of the pot"], [1 / 3, "a third of the pot"], [0.5, "half the pot"], [2 / 3, "two-thirds of the pot"],
-    [0.75, "three-quarters of the pot"], [1, "the size of the pot"], [1.25, "1¼ times the pot"], [1.5, "1½ times the pot"],
-    [2, "twice the pot"], [3, "three times the pot"],
-  ];
-  const [v, w] = words.reduce((a, b) => (Math.abs(b[0] - r) < Math.abs(a[0] - r) ? b : a));
-  return Math.abs(v - r) / v < 0.12 ? w : `${Math.round(r * 100)}% of the pot`;
-}
-
 /**
  * Same idea, different size: put both sizes side by side and say why the
  * better one wins. A bet for value is about how much the hands that call pay
@@ -695,10 +997,12 @@ function sizingCoaching(t: Thought, mine: OptionEval, best: OptionEval): { maths
   const fold = (o: OptionEval) => o.foldEquity ?? 0;
   const won = (o: OptionEval) => o.equityWhenCalled ?? 0;
   const line = (o: OptionEval, x: number) =>
-    `${ing} ${n0(x)} (${potShare(x, c.pot)}): they'd fold ${times(fold(o))}, and when they call you'd win ${times(won(o))}.`;
+    `${ing} ${n0(x)} (${raiseShare(x + c.heroCommittedStreet, c.heroCommittedStreet, c.callAmount, c.pot)}): they'd fold ${times(fold(o))}, and when they call you'd win ${times(won(o))}.`;
   const gain = best.ev - mine.ev;
   const avg = gain > 0 ? ` On average the ${n0(b)} ${noun} earns about ${n0(gain)} chips more each time you make it.` : "";
-  const value = won(best) >= 0.5 || eq >= 0.55;
+  const value = won(best) >= 0.5 || eq >= 0.5;
+  // Ahead now but not when called: a protection bet. Its job is to make draws pay, not to get paid.
+  const protection = value && won(best) < 0.5;
 
   let why: string;
   let tip: string;
@@ -723,7 +1027,9 @@ function sizingCoaching(t: Thought, mine: OptionEval, best: OptionEval): { maths
       (won(mine) < won(best) - 0.03
         ? `They fold, and the hands that still call beat you more often: you'd win ${times(won(mine))} against them instead of ${times(won(best))}.`
         : `They fold ${times(fold(mine))} instead of ${times(fold(best))}, so it wins the pot but loses the calls that would have paid you.`);
-    tip = "Size your bet for the hands you beat. If a big bet makes them fold, a smaller one gets paid.";
+    tip = protection
+      ? "Ahead but catchable? A smaller bet still makes their draws pay, and it costs you less when they turn out to be ahead."
+      : "Size your bet for the hands you beat. If a big bet makes them fold, a smaller one gets paid.";
   } else {
     // A bluff: compare what each size needs with what it gets.
     const needs = (x: number) => x / (c.pot + x);

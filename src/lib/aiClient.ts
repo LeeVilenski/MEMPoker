@@ -3,6 +3,7 @@
  * Promise-based client for the AI worker, with a main-thread fallback if
  * workers aren't available.
  */
+import type { HandAssist } from "@/ai/assist";
 import type { HandReview } from "@/ai/coach";
 import type { ThinkingDecision } from "@/ai/rangeBot";
 import type { AiRequest } from "@/ai/service";
@@ -60,4 +61,5 @@ export const ai = {
   decide: (req: Extract<AiRequest, { type: "decide" }>) => run(req) as Promise<ThinkingDecision>,
   review: (req: Extract<AiRequest, { type: "review" }>) => run(req) as Promise<HandReview>,
   round: (req: Extract<AiRequest, { type: "round" }>) => run(req) as Promise<TournamentState>,
+  assist: (req: Extract<AiRequest, { type: "assist" }>) => run(req) as Promise<HandAssist>,
 };
