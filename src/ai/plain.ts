@@ -98,5 +98,5 @@ export function seatAdvice(position: string, who: "you" | "me" = "you"): string 
 export function handName(cls: string): string {
   const R: Record<string, string> = { A: "Ace", K: "King", Q: "Queen", J: "Jack", T: "Ten", "9": "Nine", "8": "Eight", "7": "Seven", "6": "Six", "5": "Five", "4": "Four", "3": "Three", "2": "Two" };
   if (cls.length === 2) return `a pair of ${R[cls[0]]}s`.replace("Sixs", "Sixes");
-  return `${R[cls[0]]}-${R[cls[1]]}${cls[2] === "s" ? " suited" : ""}`;
+  return `${R[cls[0]]}-${R[cls[1]]}${cls[2] === "s" ? " suited" : cls[2] === "o" ? " offsuit" : ""}`;
 }

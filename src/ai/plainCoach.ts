@@ -30,6 +30,8 @@ export interface PlainCoaching {
   tip: string;
   /** The numbers behind the verdict, in plain words (e.g. "risks 2,700 to win 3,600…"). */
   maths?: string;
+  /** What the decision mostly came down to; shown first. Before the flop it's usually your cards. */
+  focus?: "hand" | "table";
 }
 
 type Feel = "monster" | "strong" | "unsure" | "chasing" | "weak";
@@ -202,7 +204,7 @@ function chartCoaching(t: Thought, took: PlayerAction, verdict: PlainVerdict, to
     tip = early ? "Early seat? Only play your best hands. Folding is fine." : "Weak hand? Folding costs you nothing. Wait for a better spot.";
   }
 
-  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip };
+  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, focus: "hand" };
 }
 
 
@@ -228,6 +230,15 @@ export function plainCoaching(
   if (need !== undefined && need > 0) {
     you += eq >= need ? " That's enough to keep going for this price." : " That's not enough for the price of calling.";
   }
+  // Before the flop, facing a raise, the decision is mostly about your two cards.
+  const preflop = t.street === "preflop";
+  const blinds = t.context?.heroPosition === "SB" || t.context?.heroPosition === "BB";
+  if (preflop && need !== undefined && need > 0) {
+    const Hand = cap(holding);
+    you = eq >= need
+      ? `${Hand} is good enough to call this raise. Against the hands that raise, you'd win ${chance(eq)}.`
+      : `${Hand} is too weak to call a raise. Against the hands that raise, you'd win only ${chance(eq)}${blinds ? ", and from the blinds you'd play the rest of the hand out of position" : ""}.`;
+  }
 
   const bestType = typeOf(best);
   const tookType = typeOf(tookLabel);
@@ -237,7 +248,13 @@ export function plainCoaching(
   const valueBet = (bestOpt?.equityWhenCalled ?? myOpt?.equityWhenCalled ?? 0) >= 0.5 || eq >= 0.55;
 
   let tip: string;
-  if (verdict === "good") {
+  if (preflop && tookType === "fold" && verdict === "good") {
+    tip = blinds
+      ? "From the blinds you act first after the flop, so only defend with hands that play well: pairs, big cards and suited cards."
+      : "Calling a raise needs a real hand: pairs, big aces and strong suited cards. Most hands should just fold.";
+  } else if (preflop && bestType === "fold" && tookType === "call") {
+    tip = "Calling raises with weak hands slowly leaks chips. Fold and wait for a stronger one.";
+  } else if (verdict === "good") {
     if (tookType === "fold") tip = "Saving chips is just as good as winning them.";
     else if (tookType === "call") tip = "Calling is fine when the price is cheap and you have a fair shot.";
     else if (tookType === "check") tip = "No need to bet just to bet. Checking keeps the pot small when you're unsure.";
@@ -271,7 +288,7 @@ export function plainCoaching(
     tip = "On the river there are no cards to come, so a bet can't be a semi-bluff. It only works if they fold, so make sure they will.";
   }
 
-  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, maths: mathsLine(t, tookLabel, best, ctx) };
+  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, maths: mathsLine(t, tookLabel, best, ctx), focus: preflop ? "hand" : "table" };
 }
 
 const n0 = (x: number) => Math.round(x).toLocaleString("en-GB");
