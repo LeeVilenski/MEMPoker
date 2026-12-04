@@ -11,7 +11,7 @@ import { prettyCard } from "@/engine/cards";
 import { applyAction, publicView, startHand } from "@/engine/game";
 import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
 import type { OpponentModel } from "./likelihood";
-import { coachingText, plainCoaching, type PlainCoaching } from "./plainCoach";
+import { coachingText, plainCoaching, sizeDirection, type PlainCoaching } from "./plainCoach";
 import { createRangeBot, SOLID_REG, type OptionEval, type Thought } from "./rangeBot";
 
 export type Verdict = "good" | "close" | "small-mistake" | "mistake";
@@ -324,6 +324,12 @@ function bestType(label: string): string {
   return label.split(" ")[0].toLowerCase();
 }
 
+/** "Raise to 1900" → "1,900". */
+function amountText(label: string): string {
+  const m = label.match(/(\d+)\s*$/);
+  return m ? Number(m[1]).toLocaleString("en-GB") : label;
+}
+
 function plainSummary(
   decisions: DecisionReview[],
   worst: DecisionReview | undefined,
@@ -340,7 +346,9 @@ function plainSummary(
     const bt = bestType(worst.best);
     const should = bt === "all-in" ? "go all-in" : VERB_SHOULD[bt] ?? bt;
     const lead = net < 0 ? "The key moment" : net > 0 ? "You won, but watch this" : "One thing to improve";
-    s = `${lead}: ${where} you ${done}, but you should have ${should === "bet" ? "bet" : should === "check" ? "checked" : should === "fold" ? "folded" : should === "call" ? "called" : should === "raise" ? "raised" : "gone all-in"}.`;
+    const dir = tookType === bt && (bt === "bet" || bt === "raise") ? sizeDirection(worst.took, worst.best) : undefined;
+    if (dir) s = `${lead}: ${where} you ${done}${bt === "raise" ? " to" : ""} ${amountText(worst.took)}, but a ${dir} ${bt} of ${amountText(worst.best)} was better.`;
+    else s = `${lead}: ${where} you ${done}, but you should have ${should === "bet" ? "bet" : should === "check" ? "checked" : should === "fold" ? "folded" : should === "call" ? "called" : should === "raise" ? "raised" : "gone all-in"}.`;
   } else if (net < 0 && showdown) s = "You played this fine. They just had a better hand: that's luck, not a mistake.";
   else if (net < 0) s = "No mistakes. Folding when it isn't worth continuing is part of winning poker.";
   else s = "Well played.";

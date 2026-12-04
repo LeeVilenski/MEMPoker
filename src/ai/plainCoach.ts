@@ -9,7 +9,7 @@ import type { PlayerAction } from "@/engine/types";
 import { CLASS_PERCENTILE } from "./combos";
 import { openWidth } from "./likelihood";
 import { chance, handName, plainHolding } from "./plain";
-import type { OpponentSummary, Thought } from "./rangeBot";
+import type { OpponentSummary, OptionEval, Thought } from "./rangeBot";
 
 export type PlainVerdict = "good" | "close" | "small-mistake" | "mistake";
 
@@ -151,6 +151,20 @@ function typeOf(label: string): string {
   return label.split(" ")[0].toLowerCase();
 }
 
+/** The chips in a "Bet 3000" / "Raise to 1900" label. */
+function amountOf(label: string): number | undefined {
+  const m = label.match(/(\d[\d,]*)\s*$/);
+  return m ? Number(m[1].replace(/,/g, "")) : undefined;
+}
+
+/** "bigger" or "smaller": which way the better size went. */
+export function sizeDirection(took: string, best: string): "bigger" | "smaller" | undefined {
+  const a = amountOf(took);
+  const b = amountOf(best);
+  if (a === undefined || b === undefined || a === b) return undefined;
+  return b > a ? "bigger" : "smaller";
+}
+
 function headlineFor(verdict: PlainVerdict, took: string, best: string): string {
   const tookType = typeOf(took);
   const bestType = typeOf(best);
@@ -158,7 +172,13 @@ function headlineFor(verdict: PlainVerdict, took: string, best: string): string 
   if (verdict === "close" && (took === best || (tookType === bestType && !/\d/.test(best)))) return `Close call: this hand is borderline here, but ${tookType === "raise" ? "raising" : tookType === "fold" ? "folding" : tookType === "call" ? "calling" : tookType === "check" ? "checking" : "it"} is fine.`;
   if (verdict === "close" && tookType === bestType) return `Close call: ${best.replace(/^Raise to/, "raising to").replace(/^Bet/, "betting")} was a touch better.`;
   if (verdict === "close") return `Close call: ${SHOULD[bestType] ? `you could have ${SHOULD[bestType]}` : best} instead.`;
-  if (tookType === bestType) return `Right idea, wrong size: ${best} was better.`;
+  if (tookType === bestType) {
+    const dir = sizeDirection(took, best);
+    const verb = tookType === "raise" ? "raise" : "bet";
+    return dir
+      ? `Right idea, but ${verb} ${dir}: ${verb === "raise" ? "raising to" : "betting"} ${amountOf(best)!.toLocaleString("en-GB")} was better than ${amountOf(took)!.toLocaleString("en-GB")}.`
+      : `Right idea, wrong size: ${best} was better.`;
+  }
   return `You should have ${SHOULD[bestType] ?? best.toLowerCase()}.`;
 }
 
@@ -333,7 +353,13 @@ export function plainCoaching(
     tip = "On the river there are no cards to come, so a bet can't be a semi-bluff. It only works if they fold, so make sure they will.";
   }
 
-  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, maths: mathsLine(t, tookLabel, best, ctx), focus: preflop ? "hand" : "table" };
+  let maths = mathsLine(t, tookLabel, best, ctx);
+  if (verdict !== "good" && bestOpt && myOpt && bestOpt !== myOpt && aggressive(bestType) && aggressive(tookType) && bestType === tookType) {
+    const sized = sizingCoaching(t, myOpt, bestOpt);
+    if (sized) ({ maths, tip } = sized);
+  }
+
+  return { headline: headlineFor(verdict, tookLabel, best), table, you, tip, maths, focus: preflop ? "hand" : "table" };
 }
 
 const n0 = (x: number) => Math.round(x).toLocaleString("en-GB");
@@ -411,6 +437,77 @@ function mathsLine(t: Thought, tookLabel: string, best: string, ctx: PlanContext
   // A good check's numbers would only repeat the "your hand" line.
   if (parts.length === 1 && typeOf(tookLabel) === "check" && typeOf(best) === "check") return undefined;
   return parts.length ? parts.join(" ") : undefined;
+}
+
+/** A bet's size next to the pot, in words: "half the pot", "1½ times the pot". */
+function potShare(x: number, pot: number): string {
+  const r = x / pot;
+  const words: [number, string][] = [
+    [0.25, "a quarter of the pot"], [1 / 3, "a third of the pot"], [0.5, "half the pot"], [2 / 3, "two-thirds of the pot"],
+    [0.75, "three-quarters of the pot"], [1, "the size of the pot"], [1.25, "1¼ times the pot"], [1.5, "1½ times the pot"],
+    [2, "twice the pot"], [3, "three times the pot"],
+  ];
+  const [v, w] = words.reduce((a, b) => (Math.abs(b[0] - r) < Math.abs(a[0] - r) ? b : a));
+  return Math.abs(v - r) / v < 0.12 ? w : `${Math.round(r * 100)}% of the pot`;
+}
+
+/**
+ * Same idea, different size: put both sizes side by side and say why the
+ * better one wins. A bet for value is about how much the hands that call pay
+ * you; a bluff is about how often they fold for the price.
+ */
+function sizingCoaching(t: Thought, mine: OptionEval, best: OptionEval): { maths: string; tip: string } | undefined {
+  const c = t.context;
+  if (!c) return undefined;
+  const eq = t.equity ?? 0;
+  const amount = (o: OptionEval) => ((o.action.type === "bet" || o.action.type === "raise") ? o.action.to : 0) - c.heroCommittedStreet;
+  const a = amount(mine);
+  const b = amount(best);
+  if (a <= 0 || b <= 0 || a === b) return undefined;
+  const bigger = b > a;
+  const raise = mine.action.type === "raise";
+  const ing = raise ? "Raising" : "Betting";
+  const noun = raise ? "raise" : "bet";
+  const fold = (o: OptionEval) => o.foldEquity ?? 0;
+  const won = (o: OptionEval) => o.equityWhenCalled ?? 0;
+  const line = (o: OptionEval, x: number) =>
+    `${ing} ${n0(x)} (${potShare(x, c.pot)}): they'd fold ${times(fold(o))}, and when they call you'd win ${times(won(o))}.`;
+  const gain = best.ev - mine.ev;
+  const avg = gain > 0 ? ` On average the ${n0(b)} ${noun} earns about ${n0(gain)} chips more each time you make it.` : "";
+  const value = won(best) >= 0.5 || eq >= 0.55;
+
+  let why: string;
+  let tip: string;
+  if (value && bigger) {
+    const keepsWinning = won(best) >= 0.5;
+    why = `Why bigger: you're ahead, so you want the hands that call to put in as much as possible. ` +
+      (fold(best) > fold(mine) + 0.03
+        ? `The bigger ${noun} scares off a few more hands, but `
+        : "Barely any extra hands fold to the bigger size, so ") +
+      (keepsWinning
+        ? `the ones that still call pay ${n0(b)} instead of ${n0(a)}, and you'd still beat them ${times(won(best))}.`
+        : `the extra folds and the bigger calls add up to more than the ${n0(a)} ${noun} wins.`);
+    tip = "With a strong hand, bet as much as the hands you beat will still call. A small bet lets them stay in cheaply.";
+  } else if (value) {
+    why = `Why smaller: the ${n0(a)} ${noun} is too big for the hands you beat. ` +
+      (won(mine) < won(best) - 0.03
+        ? `They fold, and the hands that still call beat you more often: you'd win ${times(won(mine))} against them instead of ${times(won(best))}.`
+        : `They fold ${times(fold(mine))} instead of ${times(fold(best))}, so it wins the pot but loses the calls that would have paid you.`);
+    tip = "Size your bet for the hands you beat. If a big bet makes them fold, a smaller one gets paid.";
+  } else {
+    // A bluff: compare what each size needs with what it gets.
+    const needs = (x: number) => x / (c.pot + x);
+    const gets = (x: number, o: OptionEval) => `${n0(x)} needs them to fold ${times(needs(x))} and they'd fold ${times(fold(o))}`;
+    why = `Why ${bigger ? "bigger" : "smaller"}: this ${noun} works mainly by making them fold, because when they call you usually lose. ` +
+      `${cap(gets(a, mine))}; ${gets(b, best)}. ` +
+      (bigger
+        ? `The bigger ${noun} costs more, but the extra folds more than pay for it.`
+        : `The bigger ${noun} gets more folds, but not enough to pay for the extra risk.`);
+    tip = bigger
+      ? "A bluff has to make them fold. If a small bet won't do it, bet enough that it does, or don't bluff."
+      : "A bluff only has to work often enough. Use the smallest bet that still makes them fold.";
+  }
+  return { maths: `${line(mine, a)} ${line(best, b)} ${why}${avg}`, tip };
 }
 
 /**
