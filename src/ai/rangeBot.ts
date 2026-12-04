@@ -68,6 +68,14 @@ export interface OptionEval {
    * (leaving you against the all-in player alone), and your equity then.
    */
   isolation?: { foldChance: number; equityAlone: number };
+  /**
+   * River bets against one player: how often the bet folds a hand that beats
+   * yours (the bluff part of the bet), and how often a hand you beat anyway.
+   */
+  foldsBetter?: number;
+  foldsWorse?: number;
+  /** River bets against one player: when they hold a better hand, how often it folds. */
+  betterFoldRate?: number;
   /** EV plus the bot's style preferences; what it actually chooses by. */
   score?: number;
 }
@@ -597,6 +605,12 @@ export function createRangeBot(
         let extraIfCalled = 0;
         const contRanges: Float64Array[] = [];
         const foldBy: number[] = [];
+        const splitFolds = street === "river" && reads.length === 1;
+        const heroMade = table.made[myCombo];
+        let foldBetter = 0;
+        let foldWorse = 0;
+        let betterW = 0;
+        let betterRate = 0;
         reads.forEach((r, j) => {
           const opp = view.players.find((p) => p.id === r.playerId)!;
           const m = opponentsModels[r.playerId] ?? STANDARD_MODEL;
@@ -628,11 +642,20 @@ export function createRangeBot(
                 ? pContinuePreflop(rel[i], defend, m)
                 : continueWithImage(pContinuePostflop(rel[i], facingF, table.bucket[i] === Bucket.Draw, m), vs?.[i], need);
             fold[i] = 1 - p;
+            if (splitFolds) {
+              if (table.made[i] > heroMade) { foldBetter += w * (1 - p); betterW += w; }
+              else if (table.made[i] < heroMade) foldWorse += w * (1 - p);
+            }
             total += w;
             cont += w * p;
             cw[i] = w * p;
           }
           const pFold = total > 0 ? 1 - cont / total : 1;
+          if (splitFolds && total > 0) {
+            betterRate = betterW > 0 ? foldBetter / betterW : 0;
+            foldBetter /= total;
+            foldWorse /= total;
+          }
           allFold *= pFold;
           if (!foldToRaise && legal.canRaise) foldToRaise = fold;
           foldBy.push(pFold);
@@ -675,6 +698,7 @@ export function createRangeBot(
           foldBy,
           equityWhenCalled: eqCalled,
           isolation,
+          ...(splitFolds ? { foldsBetter: foldBetter, foldsWorse: foldWorse, betterFoldRate: betterRate } : {}),
         });
       }
 

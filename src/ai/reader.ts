@@ -223,7 +223,11 @@ export function readRanges(
           for (let i = 0; i < NUM_COMBOS; i++) if (w[i]) w[i] *= pBet(rel[i], f, t.bucket[i] === Bucket.Draw, m);
           text = `Bet ${e.to} (${pct(f)} pot) on the ${e.street}`;
         } else if (e.action === "check") {
-          for (let i = 0; i < NUM_COMBOS; i++) if (w[i]) w[i] *= pCheck(rel[i]);
+          // On the river there's nothing left to protect or draw to, so strong
+          // hands bet for value: a check is judged by the hand's strength
+          // against all hands, not just within what they had left.
+          const river = e.street === "river";
+          for (let i = 0; i < NUM_COMBOS; i++) if (w[i]) w[i] *= pCheck(river ? Math.max(rel[i], t.strength[i]) : rel[i]);
           text = `Checked the ${e.street}`;
         } else if (e.action === "call") {
           for (let i = 0; i < NUM_COMBOS; i++) if (w[i]) w[i] *= pCall(rel[i], facingF, m);

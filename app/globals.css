@@ -334,6 +334,14 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .review-focus { display:grid; gap:5px; padding:12px; border-radius:10px; border:1px solid rgba(232,193,90,.35); background:rgba(232,193,90,.07); }
 .review-focus p { margin:0; color:var(--muted); font-size:.82rem; line-height:1.45; }
 .review-focus button { justify-self:start; margin-top:3px; }
+.range-intro { margin:0 0 6px; font-size:.82rem; }
+.range-stories { display:grid; gap:8px; }
+.range-story { padding:10px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.03); }
+.range-story summary { cursor:pointer; }
+.range-story summary small { color:var(--muted); margin-left:4px; }
+.range-story ol { margin:8px 0 0; padding-left:18px; display:grid; gap:6px; }
+.range-story li { display:grid; gap:2px; font-size:.84rem; line-height:1.4; }
+.range-story li span { color:var(--muted); }
 .review-subheading { margin:4px 0 -5px; font-size:.9rem; }
 .decision-list { display:grid; gap:6px; }
 .decision-link { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:10px; background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.09); }

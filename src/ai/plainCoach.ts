@@ -474,6 +474,11 @@ export function plainCoaching(
     bluffBet && !aggressive(bestType) && eq >= 0.35 && (myOpt!.equityWhenCalled ?? 0) < Math.min(0.5, eq - 0.12);
   if (showdownBet && verdict !== "good") {
     tip = "A medium hand like this wins by getting to a showdown cheaply. Check, and only call if the price is right.";
+  } else if (bluffBet && myOpt?.betterFoldRate !== undefined && hasMadeHand(t.myHand) && !STRONG_MADE.test(t.myHand)) {
+    // A medium hand betting the river is really a bluff against the hands that beat it.
+    tip = verdict === "good"
+      ? "Betting a medium hand on the river turns it into a bluff, and here it works: their better hands fold often enough to pay for it."
+      : "Betting a medium hand on the river turns it into a bluff: worse hands fold (you beat those anyway) and better hands call. It only pays if their better hands fold often, so check and take the showdown.";
   } else if (bluffBet && hasMadeHand(t.myHand) && verdict !== "good" && !aggressive(bestType)) {
     tip = `A ${tookType === "raise" ? "raise" : "bet"} for value only pays when worse hands call. Against this betting, the hands that call nearly all beat you.${bestType === "fold" ? " Here even a call costs too much, so fold." : bestType === "call" ? " Just call." : " Just check."}`;
   } else if (bluffBet && t.street === "river" && verdict !== "good" && !aggressive(bestType)) {
@@ -565,9 +570,19 @@ function mathsLine(t: Thought, tookLabel: string, best: string, ctx: PlanContext
           `If ${them} (${chance(iso.foldChance)}), you'd win ${chance(iso.equityAlone)} against ${listNames(allInNames)} alone. ` +
           `If not, you'd win ${chance(called)}.`;
       }
+      const winWhenCalled = called < 0.02 ? "you'd almost never win" : `you'd win only ${chance(called)}`;
+      if (o.betterFoldRate !== undefined && hasMadeHand(t.myHand) && !STRONG_MADE.test(t.myHand) && called < 0.5) {
+        // A medium hand betting the river: the hands you beat fold (you'd have
+        // won anyway), so the bet only pays if hands that beat you fold often enough.
+        const need = times(breakEven);
+        const rate = o.betterFoldRate;
+        const mostlyWorse = (o.foldsWorse ?? 0) > (o.foldsBetter ?? 0);
+        return `${verb} ${n0(X)} to win ${n0(c.pot)}: ${mostlyWorse ? "most of the hands that fold are ones you already beat" : "some of the hands that fold are ones you already beat"}, and you'd have won those by checking. ` +
+          `The bet pays only if their better hands fold: it needs a better hand to fold ${need}, and they'd fold one ${times(rate)}. When they call, ${winWhenCalled}.`;
+      }
       if (called < 0.5 && hasMadeHand(t.myHand) && !(eq >= 0.35 && called < eq - 0.12)) {
         // A made hand isn't bluffing: it's a value bet that only gets called by better.
-        return `${verb} ${n0(X)}: they'd fold ${chance(folds)}, and when they call you'd win only ${chance(called)}. The hands that call ${type === "raise" ? "a raise" : "a bet"} here mostly beat ${handShort(t.myHand).toLowerCase()}.`;
+        return `${verb} ${n0(X)}: they'd fold ${chance(folds)}, and when they call ${winWhenCalled}. The hands that call ${type === "raise" ? "a raise" : "a bet"} here mostly beat ${handShort(t.myHand).toLowerCase()}.`;
       }
       if (called < 0.5) {
         const both = live === 2 ? " (both of them have to fold)" : live > 2 ? ` (all ${live} of them have to fold)` : "";

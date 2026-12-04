@@ -77,6 +77,20 @@ function boardCategory(board: number[]): number {
   return 0;
 }
 
+/** The rank of the pair your hole cards make (pocket pair or pairing an unpaired board card), or -1. */
+function ownPairRank(a: number, b: number, board: number[]): number {
+  const counts = new Array(13).fill(0);
+  for (const c of board) counts[c % 13]++;
+  const ra = a % 13;
+  const rb = b % 13;
+  let best = -1;
+  if (ra === rb && counts[ra] === 0) best = ra;
+  for (const r of [ra, rb]) if (counts[r] === 1) best = Math.max(best, r);
+  return best;
+}
+
+const RANK_PLURAL = ["Twos", "Threes", "Fours", "Fives", "Sixes", "Sevens", "Eights", "Nines", "Tens", "Jacks", "Queens", "Kings", "Aces"];
+
 export function strengthTable(board: number[]): StrengthTable {
   if (board.length === 0) return cache.get("") ?? (cache.set("", preflopTable()), cache.get("")!);
   const key = board.join(",");
@@ -145,8 +159,11 @@ export function strengthTable(board: number[]): StrengthTable {
     bonus = Math.min(0.45, bonus);
     strength[i] = pct[i] + (1 - pct[i]) * bonus;
 
-    // Bucket
-    if (cat >= 2 && contributes) bucket[i] = Bucket.Monster;
+    // Bucket. On a paired board, "two pair" made from the board's pair plus
+    // one pair of your own is really one pair: judge it by your own pair.
+    const ownPair = boardCat === 1 && cat === 2 ? ownPairRank(a, b, board) : -1;
+    if (ownPair >= 0) bucket[i] = ownPair >= topBoardRank ? Bucket.TopPair : Bucket.WeakPair;
+    else if (cat >= 2 && contributes) bucket[i] = Bucket.Monster;
     else if (cat === 1 && contributes) {
       const pairRank = Math.floor(made[i] / 16 ** 4) % 16;
       bucket[i] = pairRank >= topBoardRank ? Bucket.TopPair : Bucket.WeakPair;
@@ -172,7 +189,14 @@ export function describeHolding(hole: number[], board: number[]): string {
   const cat = categoryOf(made);
   const b = t.bucket[i] as Bucket;
   let text: string;
-  if (b === Bucket.Monster || b === Bucket.TopPair || b === Bucket.WeakPair) {
+  const own = cat === 2 && boardCategory(board) === 1 ? ownPairRank(hole[0], hole[1], board) : -1;
+  if (own >= 0) {
+    // Board pair + your pair: say which pair is yours.
+    const counts = new Array(13).fill(0);
+    for (const c of board) counts[c % 13]++;
+    const boardPair = counts.findIndex((n) => n === 2);
+    text = `Pair of ${RANK_PLURAL[own]}, with the board's ${RANK_PLURAL[boardPair]}`;
+  } else if (b === Bucket.Monster || b === Bucket.TopPair || b === Bucket.WeakPair) {
     text = evaluate([...hole, ...board].map(intToCard)).description;
   }
   else if (cat >= 1) text = "board pair only";
