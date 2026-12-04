@@ -100,20 +100,20 @@ function tableLine(t: Thought): { line: string; feel: Feel; smallBet?: boolean }
   switch (move.verb) {
     case "allin":
     case "raise":
-      line = feel === "weak" ? `${who} ${move.phrase}. That's loud, but this player can be bluffing.` : `${who} ${move.phrase}. People don't do that unless ${FEEL_TEXT[feel === "unsure" ? "strong" : feel]}.`;
+      line = `${who} ${move.phrase}. A raise is a strong signal, but it is not proof: players can also raise as a bluff. The model leans towards ${FEEL_TEXT[feel === "unsure" ? "strong" : feel]}.`;
       break;
     case "bet":
       line = move.big
-        ? `${who} ${move.phrase}. A big bet like that usually means ${feel === "monster" ? FEEL_TEXT.monster : feel === "weak" ? "a strong hand, though this player does bluff" : "they think they're ahead"}.`
+        ? `${who} ${move.phrase}. A big bet often signals strength, although a bluff is still possible. The model leans towards ${feel === "monster" ? FEEL_TEXT.monster : feel === "weak" ? "a bluff or a weaker hand" : "them thinking they're ahead"}.`
         : move.small
-          ? `${who} ${move.phrase}. Small bets often mean ${FEEL_TEXT[feel === "monster" ? "strong" : feel]}.`
-          : `${who} ${move.phrase}. A medium-sized bet like that usually means ${FEEL_TEXT[feel === "monster" ? "strong" : feel]}.`;
+          ? `${who} ${move.phrase}. A small bet can be a cheap attempt to stay in the hand or a sign of strength; here the model leans towards ${FEEL_TEXT[feel === "monster" ? "strong" : feel]}.`
+          : `${who} ${move.phrase}. That gives you a clue, not certainty: the model leans towards ${FEEL_TEXT[feel === "monster" ? "strong" : feel]}.`;
       break;
     case "call":
-      line = `${who} ${move.phrase}. They like their hand enough to stay, but not enough to raise.`;
+      line = `${who} ${move.phrase}. They have chosen to continue, which suggests some interest in the hand, but a call alone does not tell you exactly how strong they are.`;
       break;
     case "check":
-      line = `${who} ${move.phrase}. Checking usually means ${FEEL_TEXT[feel === "monster" || feel === "strong" ? "unsure" : feel]}.`;
+      line = `${who} ${move.phrase}. A check can mean weakness, a free card, or a deliberate trap. The model leans towards ${FEEL_TEXT[feel === "monster" || feel === "strong" ? "unsure" : feel]}, but keep those alternatives in mind.`;
       break;
     default:
       line = `${read.name} hasn't shown much yet, so it's hard to tell how they feel.`;
