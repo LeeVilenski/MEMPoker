@@ -57,5 +57,16 @@ describe("export", () => {
     expect(json).not.toContain('"deck"');
     expect(json).not.toContain("export-seed-123");
     expect(data.hands[0].coach.decisions.length).toBeGreaterThan(0);
+    for (const hand of data.hands) {
+      const shown = new Set(
+        hand.log.filter((entry: { kind: string }) => entry.kind === "showdown")
+          .map((entry: { playerId: string }) => entry.playerId),
+      );
+      for (const player of hand.players) {
+        if (player.id !== "you" && !shown.has(player.id)) {
+          expect(player.holeCards).toEqual([]);
+        }
+      }
+    }
   });
 });
