@@ -70,7 +70,7 @@ export default async function HistoryPage({
             return (
               <details className="history-hand" key={index}>
                 <summary>{heading}</summary>
-                <pre>{hand.replace(/^=== .+ ===\\n?/, "")}</pre>
+                <pre>{hand.replace(/^=== .+ ===\n?/, "")}</pre>
               </details>
             );
           })}
