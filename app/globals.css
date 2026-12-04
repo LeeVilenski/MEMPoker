@@ -991,3 +991,31 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
   .holding:last-child { border-bottom: 0; }
   .holding-status { grid-column: 1 / -1; font-size: .78rem; }
 }
+
+/* ---------- Coach card: strength, why, ladder ---------- */
+.cc-red { color: #ff8a8a; }
+.coach-card { font-variant-emoji: text; }
+.cc-rows dt, .cc-icon { font-variant-emoji: emoji; }
+.cc-strength { padding: 8px 10px; margin: 0 -4px; border-radius: 8px; background: rgba(110,231,160,.08); }
+.cc-strength dt { color: var(--good); }
+.cc-why dd { font-weight: 500; }
+.cc-more { font-size: .85rem; }
+.cc-more summary { cursor: pointer; color: var(--muted); font-weight: 700; font-size: .76rem; text-transform: uppercase; letter-spacing: .03em; }
+.cc-more summary:hover { color: var(--ink); }
+.cc-more > p { margin: 6px 0 0; line-height: 1.45; }
+.cc-maths > p { color: #cfe3d6; font-variant-numeric: tabular-nums; }
+.cc-ladder { display: grid; gap: 3px; margin-top: 8px; }
+.cc-rung { display: grid; grid-template-columns: minmax(120px, 1.3fr) 1fr minmax(80px, .9fr); gap: 8px; align-items: center; padding: 3px 6px; border-radius: 6px; font-size: .8rem; }
+.cc-rung.above .cc-rung-bar i { background: var(--bad); }
+.cc-rung.below .cc-rung-bar i { background: var(--good); }
+.cc-rung.you { background: rgba(232,193,90,.14); outline: 1px solid rgba(232,193,90,.45); }
+.cc-rung.you .cc-rung-bar i { background: var(--gold); }
+.cc-you { color: var(--gold); }
+.cc-rung-bar { height: 8px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; }
+.cc-rung-bar i { display: block; height: 100%; border-radius: 4px; }
+.cc-rung-ex { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cc-ladder-key { margin: 4px 0 0; color: var(--muted); font-size: .72rem; }
+@media (max-width: 700px) {
+  .cc-rung { grid-template-columns: 1fr 70px; }
+  .cc-rung-ex { grid-column: 1 / -1; margin-top: -2px; }
+}

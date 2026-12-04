@@ -122,15 +122,19 @@ const POT_WORDS: [number, string, string][] = [
 
 /**
  * A bet's size next to the pot it was made into: "half the pot",
- * "1½ times the pot", or "60% of the pot" when it's between the usual sizes.
- * `short`: compact form for buttons and logs ("½ pot", "60% pot").
+ * "1½ times the pot", or "a bit more than half the pot" between the usual sizes.
+ * `short`: compact form for buttons and logs ("½ pot", "58% pot").
  */
 export function potShare(bet: number, pot: number, short = false): string {
   if (pot <= 0) return short ? "all-in" : "everything";
   const r = bet / pot;
   const [v, long, brief] = POT_WORDS.reduce((a, b) => (Math.abs(b[0] - r) < Math.abs(a[0] - r) ? b : a));
   if (Math.abs(v - r) / v < 0.12) return short ? brief : long;
-  return short ? `${Math.round(r * 100)}% pot` : `${Math.round(r * 100)}% of the pot`;
+  if (short) return `${Math.round(r * 100)}% pot`;
+  // In words only, so plain coaching never needs a percentage.
+  if (r < 0.25) return "less than a quarter of the pot";
+  if (r > 3) return "more than three times the pot";
+  return `a bit ${r > v ? "more" : "less"} than ${long}`;
 }
 
 /**

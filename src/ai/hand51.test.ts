@@ -49,7 +49,7 @@ describe("hand 51: you raise behind an all-in, then call off on an ace-high flop
     }
     const carlos = (d: typeof call) => d.thought.reads.find((r) => r.name === "Carlos")!.breakdown;
     expect(carlos(call)).not.toEqual(carlos(check));
-    expect(call.coaching!.table).toMatch(/^Carlos bet on the flop/);
+    expect(call.coaching!.table).toMatch(/^Carlos bet half the pot on the flop/);
   });
 
   it("splits the call into the main pot and Carlos's side pot", () => {

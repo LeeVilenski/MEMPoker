@@ -117,23 +117,43 @@ function orderedComboText(i: number): string {
  * Up to `n` example hands from a set of combos: the heaviest hand type first,
  * one combo per type so the examples show the variety ("8♦8♠, J♠8♠", not
  * three different suits of the same pair). Only types carrying real weight.
+ *
+ * Within a type, among combos of about the same weight, prefer the one that
+ * scores highest on `prefer` (e.g. strength, so T♥9♥ shows on a two-heart
+ * board), then suits not already shown, so examples don't all look alike.
  */
-export function pickExamples(combos: number[], w: ArrayLike<number>, n = 3): string[] {
-  const byClass = new Map<string, { total: number; best: number }>();
+export function pickExamples(combos: number[], w: ArrayLike<number>, n = 3, prefer?: ArrayLike<number>): string[] {
+  const byClass = new Map<string, { total: number; max: number; members: number[] }>();
   for (const i of combos) {
     const c = byClass.get(COMBO_CLASS[i]);
-    if (!c) byClass.set(COMBO_CLASS[i], { total: w[i], best: i });
+    if (!c) byClass.set(COMBO_CLASS[i], { total: w[i], max: w[i], members: [i] });
     else {
       c.total += w[i];
-      if (w[i] > w[c.best]) c.best = i;
+      c.max = Math.max(c.max, w[i]);
+      c.members.push(i);
     }
   }
-  const sorted = [...byClass.values()].sort((a, b) => b.total - a.total || a.best - b.best);
+  const sorted = [...byClass.values()].sort((a, b) => b.total - a.total || a.members[0] - b.members[0]);
   const top = sorted[0]?.total ?? 0;
-  return sorted
-    .filter((c) => c.total >= top * 0.15)
-    .slice(0, n)
-    .map((c) => orderedComboText(c.best));
+  const usedSuits = new Map<number, number>();
+  const suitOf = (c: number) => (c / 13) | 0;
+  const out: string[] = [];
+  for (const c of sorted.filter((x) => x.total >= top * 0.15).slice(0, n)) {
+    let best = -1;
+    let bestKey = -Infinity;
+    for (const i of c.members) {
+      if (w[i] < c.max * 0.9) continue;
+      const fresh = -((usedSuits.get(suitOf(COMBO_A[i])) ?? 0) + (usedSuits.get(suitOf(COMBO_B[i])) ?? 0));
+      const key = (prefer ? prefer[i] * 100 : 0) + fresh;
+      if (key > bestKey) {
+        bestKey = key;
+        best = i;
+      }
+    }
+    for (const card of [COMBO_A[best], COMBO_B[best]]) usedSuits.set(suitOf(card), (usedSuits.get(suitOf(card)) ?? 0) + 1);
+    out.push(orderedComboText(best));
+  }
+  return out;
 }
 
 /**
@@ -165,7 +185,7 @@ export function handVsRange(hero: [number, number], board: number[], weights: Ar
   }
 
   const sum = (xs: number[]) => xs.reduce((a, i) => a + weights[i], 0);
-  const group = (xs: number[]): HandGroup => ({ share: total ? sum(xs) / total : 0, examples: pickExamples(xs, weights) });
+  const group = (xs: number[]): HandGroup => ({ share: total ? sum(xs) / total : 0, examples: pickExamples(xs, weights, 3, t.strength) });
   const yourRung = rungOf(t.bucket[heroIdx] as Bucket, heroMade);
 
   const ladder: LadderRung[] = RUNG_ORDER.filter((k) => rungs.has(k) || k === yourRung).map((k) => {
@@ -224,7 +244,7 @@ export function handVsRange(hero: [number, number], board: number[], weights: Ar
       const unseen = next.length - 2;
       result.catchUp = {
         share: catchW / total,
-        examples: pickExamples(catching, danger),
+        examples: pickExamples(catching, danger, 3, t.strength),
         outs: Math.round((outsW / catchW) * unseen),
       };
     }

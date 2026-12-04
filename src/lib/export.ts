@@ -169,6 +169,9 @@ export function exportHandText(h: HandState, heroId: string, review?: HandReview
       out.push(`      ${c.headline}`);
       out.push(`      The table: ${c.table}`);
       out.push(`      My hand: ${c.you}`);
+      if (c.strength) out.push(`      How strong: ${c.strength}`);
+      if (c.price) out.push(`      The price: ${c.price}`);
+      if (c.why) out.push(`      Why: ${c.why}`);
       if (c.image) out.push(`      How I look: ${c.image}`);
       if (c.maths) out.push(`      The maths: ${c.maths}`);
       out.push(`      Next time: ${c.tip}`);

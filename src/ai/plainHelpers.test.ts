@@ -7,7 +7,9 @@ describe("pot shares", () => {
     expect(potShare(300, 400)).toBe("three-quarters of the pot");
     expect(potShare(33, 100)).toBe("a third of the pot");
     expect(potShare(100, 100)).toBe("the size of the pot");
-    expect(potShare(58, 100)).toBe("58% of the pot");
+    expect(potShare(58, 100)).toBe("a bit more than half the pot");
+    expect(potShare(10, 100)).toBe("less than a quarter of the pot");
+    expect(potShare(58, 100, true)).toBe("58% pot");
     expect(potShare(50, 100, true)).toBe("½ pot");
   });
 });
