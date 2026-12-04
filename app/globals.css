@@ -1167,16 +1167,22 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 }
 
 
-/* ---------- Desktop play screen: keep the live helper and actions visible ---------- */
-/* The table gives up height before the helper or action controls are clipped. */
+/* ---------- Desktop play screen: preserve the full table and hero stack ---------- */
+/* Seat labels (including your stack) are positioned near the bottom rail.
+   Do not flex-shrink the table: that clips the hero's chip count on short screens. */
 @media (min-width: 701px) {
   .game-tab-panel.play-panel {
     min-height: 0;
   }
   .game-tab-panel.play-panel > .table {
-    flex: 1 1 240px;
-    min-height: 220px;
-    max-height: min(46vh, 400px);
+    flex: 0 0 auto;
+    height: 420px;
+    min-height: 420px;
+    max-height: none;
+  }
+  .game-tab-panel.play-panel > .table.tall {
+    height: 470px;
+    min-height: 470px;
   }
   .game-tab-panel.play-panel > .controls {
     flex: 0 0 auto;
@@ -1192,17 +1198,5 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   .game-tab-panel.play-panel .hand-helper.off {
     max-height: none;
     overflow: visible;
-  }
-}
-
-/* Short laptop viewports: reserve enough room for the helper header and buttons. */
-@media (min-width: 701px) and (max-height: 760px) {
-  .game-tab-panel.play-panel > .table {
-    flex-basis: 200px;
-    min-height: 190px;
-    max-height: 34vh;
-  }
-  .game-tab-panel.play-panel .hand-helper {
-    max-height: 18vh;
   }
 }
