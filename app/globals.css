@@ -1109,3 +1109,9 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 .history-footnote { margin: .8rem .2rem; }
 .history-saved { margin: .8rem 0 0; overflow-wrap: anywhere; }
 .history-saved a { color: var(--accent, #8bd3a8); }
+
+.history-intro { margin-bottom: 1rem; }
+.history-hands { display: grid; gap: .55rem; }
+.history-hand { border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: 10px; padding: .65rem .8rem; }
+.history-hand summary { cursor: pointer; font-weight: 650; }
+.history-hand pre { margin: .8rem 0 .2rem; padding-top: .7rem; border-top: 1px solid var(--border, rgba(255,255,255,.12)); }
