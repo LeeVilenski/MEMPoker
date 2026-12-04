@@ -130,9 +130,13 @@ export function classifyPurpose(x: PurposeInput): PurposeResult {
         "That extra makes the call worth it.";
     else if (need !== undefined) detail = ` You need to win ${timesIn(need)} and you win about ${timesIn(x.equity)}.`;
   } else if (x.action === "check") {
-    if (x.equity >= 0.65 && (x.betIntoCheck ?? 0) >= 0.35) {
+    if (x.equity >= 0.65 && x.madeHand !== false) {
+      // Checking a strong hand is a trap whether or not it's the best play: say how likely they are to bite.
       purpose = "trap";
-      detail = ` They bet into a check about ${timesIn(x.betIntoCheck!)}.`;
+      if (x.betIntoCheck !== undefined)
+        detail = x.betIntoCheck >= 0.35
+          ? ` They bet into a check about ${timesIn(x.betIntoCheck)}.`
+          : ` But they only bet into a check about ${timesIn(x.betIntoCheck)}, so often nobody bets and you win less.`;
     } else if (x.madeHand && x.equity >= 0.35) purpose = "pot-control";
     else if (x.street !== "river" && (x.equity >= 0.25 || (x.outs ?? 0) >= 4)) {
       purpose = "free-card";

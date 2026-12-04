@@ -556,6 +556,9 @@ function strengthText(strength: StrengthContext | undefined, t: Thought): string
     lines.push(`You're well ahead. You have ${you}, and almost nothing they'd play this way beats it.`);
   } else if (multi) {
     lines.push(`${lead}. You have ${you}, and one of the ${opps.length} players beats it right now about ${timesIn(beaten)}.`);
+  } else if (beaten < 0.03 && key.vs.ties.share >= 0.2) {
+    const same = [...new Set(key.vs.ties.examples.map(ranksOnly))].slice(0, 2).join(" or ");
+    lines.push(`You can't lose much. You have ${you}: almost nothing ${key.name} would play this way beats it, but about ${fractionText(key.vs.ties.share)} of their hands are the same hand${same ? ` (${same})` : ""}, and then you'd split the pot.`);
   } else if (beaten < 0.03) {
     lines.push(`You're well ahead. You have ${you}, and almost nothing ${key.name} would play this way beats it.`);
   } else {

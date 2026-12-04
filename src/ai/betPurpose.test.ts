@@ -93,3 +93,11 @@ describe("when the raw odds and the advice disagree", () => {
     expect(r.reason).toMatch(/win more on later streets/);
   });
 });
+
+describe("checking a very strong hand", () => {
+  it("is a trap even when they rarely bet, and says so", () => {
+    const r = classifyPurpose({ action: "check", street: "flop", equity: 0.85, betIntoCheck: 0.2, madeHand: true });
+    expect(r.purpose).toBe("trap");
+    expect(r.reason).toMatch(/only bet into a check about/);
+  });
+});
