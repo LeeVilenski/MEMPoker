@@ -49,7 +49,7 @@ export default async function HistoryPage({
         </div>
         <div className="row">
           <a className="small" href={`/api/history/${id}`} download={`mempoker-history-${id}.json`}>Download JSON</a>
-          <a className="small" href={`data:text/plain;charset=utf-8,${encodeURIComponent(history.text)}`} download={`mempoker-history-${id}.txt`}>Download text</a>
+          <a className="small" href={`/api/history/${id}?format=text`}>Download text</a>
         </div>
       </section>
       <section className="panel history-document">
