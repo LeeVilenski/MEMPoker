@@ -16,7 +16,7 @@ export async function GET(
     if (!result || result.statusCode !== 200) {
       return Response.json({ error: "History not found." }, { status: 404 });
     }
-    const record = await new Response(result.stream).json() as { text?: string };
+    const record = await new Response(result.stream).json() as { text?: string; json?: string };
     const format = new URL(_request.url).searchParams.get("format");
     if (format === "text") {
       return new Response(record.text ?? "", {
@@ -27,8 +27,12 @@ export async function GET(
         },
       });
     }
-    return Response.json(record, {
-      headers: { "Cache-Control": "public, max-age=60, stale-while-revalidate=300" },
+    return new Response(record.json ?? "{}", {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Disposition": `attachment; filename="mempoker-history-${id}.json"`,
+        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+      },
     });
   } catch {
     return Response.json({ error: "History not found." }, { status: 404 });
