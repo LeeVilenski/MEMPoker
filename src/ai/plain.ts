@@ -138,6 +138,16 @@ export function potShare(bet: number, pot: number, short = false): string {
 }
 
 /**
+ * A bet or raise next to the pot, measured the way the bet buttons do:
+ * call first, then the raise on top of that against the pot after your call.
+ * So the "Pot" button is exactly "the size of the pot". For a bet (nothing to
+ * call) it's simply the bet against the pot.
+ */
+export function raiseShare(to: number, committed: number, call: number, pot: number, short = false): string {
+  return potShare(to - committed - call, pot + call, short);
+}
+
+/**
  * A probability as a small fraction: 0.25 → "1 in 4", 0.3 → "3 in 10",
  * 0.43 → "3 in 7". Picks the simplest fraction (denominator up to 10)
  * that's close, so the numbers stay easy to picture.

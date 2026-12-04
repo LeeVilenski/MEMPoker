@@ -239,7 +239,19 @@ function evReview(t: Thought, took: PlayerAction, bb: number, logIndex: number, 
   const best = opts.reduce((a, b) => (b.ev > a.ev ? b : a));
   const mine = opts.find((o) => sameAction(o.action, took)) ?? best;
   const loss = Math.max(0, best.ev - mine.ev);
-  const verdict = mine === best ? "good" : verdictFor(loss / bb);
+  let verdict = mine === best ? "good" : verdictFor(loss / bb);
+  // Same play, different size (half the pot instead of a third): sizes this close
+  // are judgement calls, so only a real cost is a mistake. A loss under 3% of the
+  // pot is "good", and otherwise it's one step milder.
+  if (verdict !== "good" && mine.action.type === best.action.type && (mine.action.type === "bet" || mine.action.type === "raise")) {
+    const a = (mine.action as { to: number }).to;
+    const b = (best.action as { to: number }).to;
+    const pot = t.context?.pot ?? 0;
+    if (Math.max(a, b) / Math.min(a, b) <= 2) {
+      if (pot > 0 && loss < 0.03 * pot) verdict = "good";
+      else verdict = verdict === "mistake" ? "small-mistake" : verdict === "small-mistake" ? "close" : "good";
+    }
+  }
   const eq = t.equity ?? 0;
   const lines: string[] = [readText(t)];
   lines.push(`With ${t.myCards} (${t.myHand}) you had about ${pct(eq)} equity against everyone.`);

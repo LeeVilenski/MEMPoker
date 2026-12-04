@@ -66,3 +66,16 @@ describe("isPreflopAggressor", () => {
     expect(isPreflopAggressor(log, "a")).toBe(false);
   });
 });
+
+describe("strong made hands", () => {
+  it("calls a raise with a full house that's sometimes beaten a thin value bet, not a bluff", () => {
+    const r = classifyPurpose({ action: "raise", street: "turn", equity: 0.35, equityWhenCalled: 0.35, foldEquity: 0.5, madeHand: true, amount: 8800, pot: 14000 });
+    expect(r.purpose).toBe("value");
+    expect(r.reason).toMatch(/thin one/);
+  });
+
+  it("checks to see a free card when behind but live, and gives up only when little helps", () => {
+    expect(classifyPurpose({ action: "check", street: "flop", equity: 0.33, outs: 6, opponents: 2 }).purpose).toBe("free-card");
+    expect(classifyPurpose({ action: "check", street: "flop", equity: 0.1, outs: 1 }).purpose).toBe("give-up");
+  });
+});

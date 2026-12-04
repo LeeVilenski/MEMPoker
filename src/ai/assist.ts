@@ -11,7 +11,7 @@ import type { PlayerAction, PublicHandState } from "@/engine/types";
 import type { PurposeResult } from "./betPurpose";
 import { purposes, strengthReport } from "./coach";
 import type { OpponentModel } from "./likelihood";
-import { chance, handName, plainHolding, potShare } from "./plain";
+import { chance, handName, plainHolding, potShare, raiseShare } from "./plain";
 import { liveRows } from "./plainCoach";
 import { createRangeBot, SOLID_REG, type OptionEval } from "./rangeBot";
 
@@ -48,9 +48,9 @@ export interface HandAssist {
 /** Options within this many big blinds of the best are "about as good". */
 const CLOSE_BB = 0.3;
 
-function withPotShare(o: OptionEval, pot: number, committed: number): string {
+function withPotShare(o: OptionEval, pot: number, committed: number, call: number): string {
   if (o.action.type !== "bet" && o.action.type !== "raise") return o.label;
-  return `${o.label} (${potShare(o.action.to - committed, pot, true)})`;
+  return `${o.label} (${raiseShare(o.action.to, committed, call, pot, true)})`;
 }
 
 const n0 = (x: number) => Math.round(x).toLocaleString("en-GB");
@@ -67,10 +67,14 @@ const bbText = (x: number) => (Math.abs(x - Math.round(x)) < 0.05 ? String(Math.
 export function sizingSentence(action: PlayerAction, view: PublicHandState): string | undefined {
   if (action.type !== "bet" && action.type !== "raise") return undefined;
   const me = view.players.find((p) => p.id === view.viewerId);
-  const put = action.to - (me?.committedStreet ?? 0);
+  const committed = me?.committedStreet ?? 0;
+  const call = Math.max(0, Math.min(view.currentBet - committed, me?.stack ?? Infinity));
+  const put = action.to - committed;
   const pot = view.pot;
-  const share = potShare(put, pot);
-  const potLine = `There's ${n0(pot)} in the pot, so you'd put in ${n0(put)}: ${share}.`;
+  // Measured like the bet buttons: a raise is call first, then the raise against the pot after your call.
+  const potLine = call > 0
+    ? `There's ${n0(pot)} in the pot and ${n0(call)} to call. Raising to ${n0(action.to)} means calling ${n0(call)}, then adding ${n0(put - call)} more: ${raiseShare(action.to, committed, call, pot)} once you've called (${n0(pot + call)}).`
+    : `There's ${n0(pot)} in the pot, so you'd put in ${n0(put)}: ${potShare(put, pot)}.`;
   if (view.street !== "preflop") return potLine;
   return `That's ${bbText(action.to / view.config.bigBlind)} big blinds. ${potLine}`;
 }
@@ -123,14 +127,15 @@ export function assistHand(view: PublicHandState, models: Record<string, Opponen
     best = { label: top.label, purpose: p?.best };
     const pot = t.context?.pot ?? view.pot;
     const committed = t.context?.heroCommittedStreet ?? 0;
+    const call = t.context?.callAmount ?? 0;
     const runnerUp = sorted.find((o) => o.action.type !== top.action.type);
     const bb = view.config.bigBlind;
     suggestion = {
-      label: withPotShare(top, pot, committed),
+      label: withPotShare(top, pot, committed, call),
       action: top.action,
       ...(sizingSentence(top.action, view) && { sizing: sizingSentence(top.action, view) }),
       purpose: p?.best,
-      alsoFine: runnerUp && top.ev - runnerUp.ev <= CLOSE_BB * bb ? `${withPotShare(runnerUp, pot, committed)} is about as good here.` : undefined,
+      alsoFine: runnerUp && top.ev - runnerUp.ev <= CLOSE_BB * bb ? `${withPotShare(runnerUp, pot, committed, call)} is about as good here.` : undefined,
     };
   }
 

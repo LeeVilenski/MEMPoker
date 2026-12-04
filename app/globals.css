@@ -935,7 +935,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible {
 .cc-when { display: block; color: var(--muted); font-size: .7rem; margin-bottom: 1px; }
 .cc-headline { font-size: 1rem; line-height: 1.25; }
 .cc-rows { display: grid; gap: 8px; margin: 0; }
-.cc-rows > div { display: grid; grid-template-columns: 112px 1fr; gap: 10px; align-items: baseline; }
+.cc-rows > div { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: baseline; }
 .cc-rows dt { color: var(--muted); font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
 .cc-rows dd { margin: 0; font-size: .9rem; line-height: 1.45; }
 .cc-tip { padding: 8px 10px; margin: 0 -4px; border-radius: 8px; background: rgba(232,193,90,.1); }

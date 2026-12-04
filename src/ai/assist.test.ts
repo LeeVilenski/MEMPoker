@@ -90,7 +90,7 @@ describe("bet sizes next to the pot", () => {
     const view = publicView(s, "me");
     expect(view.pot).toBe(500);
     expect(sizingSentence({ type: "raise", to: 500 }, view)).toBe(
-      "That's 2.5 big blinds. There's 500 in the pot, so you'd put in 500: the size of the pot.",
+      "That's 2.5 big blinds. There's 500 in the pot and 200 to call. Raising to 500 means calling 200, then adding 300 more: a bit less than half the pot once you've called (700).",
     );
     const a = assistHand(view, {}, "suggest");
     if (a.suggestion?.action.type === "raise") expect(a.suggestion.sizing).toMatch(/big blinds\. There's 500 in the pot/);
@@ -98,7 +98,7 @@ describe("bet sizes next to the pot", () => {
 
   it("after the flop: the pot and the share", () => {
     const view = publicView(facingTurnBet(), "me");
-    expect(sizingSentence({ type: "raise", to: 2400 }, view)).toBe("There's 1,750 in the pot, so you'd put in 2,400: 1¼ times the pot.");
+    expect(sizingSentence({ type: "raise", to: 2400 }, view)).toBe("There's 1,750 in the pot and 600 to call. Raising to 2,400 means calling 600, then adding 1,800 more: three-quarters of the pot once you've called (2,350).");
     expect(sizingSentence({ type: "call" }, view)).toBeUndefined();
   });
 });

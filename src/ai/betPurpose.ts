@@ -127,6 +127,10 @@ export function classifyPurpose(x: PurposeInput): PurposeResult {
     purpose = "value";
     detail = ` When they call you still win about ${timesIn(whenCalled)}.`;
     if (x.street !== "river" && (x.catchUpShare ?? 0) >= 0.2) detail += " It also makes their draws pay to see the next card.";
+  } else if (aggressive && x.madeHand && whenCalled >= 0.3 && x.equity >= 0.3) {
+    // A good made hand that's only sometimes ahead when called: still a value bet, a thin one.
+    purpose = "value";
+    detail = ` It's a thin one: when they call you win about ${timesIn(whenCalled)}, but worse hands pay you and some better ones fold.`;
   } else if (x.equity >= 0.5 && x.street !== "river") {
     purpose = "protection";
     if (x.catchUpShare !== undefined) detail = ` About ${timesIn(x.catchUpShare)} of their hands can still catch up.`;
