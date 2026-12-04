@@ -1165,3 +1165,38 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   min-width: 0;
   white-space: nowrap;
 }
+
+
+/* ---------- Desktop play screen: preserve the full table and hero stack ---------- */
+/* Seat labels (including your stack) are positioned near the bottom rail.
+   Do not flex-shrink the table: that clips the hero's chip count on short screens. */
+@media (min-width: 701px) {
+  .game-tab-panel.play-panel {
+    min-height: 0;
+  }
+  .game-tab-panel.play-panel > .table {
+    flex: 0 0 auto;
+    height: 420px;
+    min-height: 420px;
+    max-height: none;
+  }
+  .game-tab-panel.play-panel > .table.tall {
+    height: 470px;
+    min-height: 470px;
+  }
+  .game-tab-panel.play-panel > .controls {
+    flex: 0 0 auto;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+  .game-tab-panel.play-panel .hand-helper {
+    max-height: min(22vh, 190px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .game-tab-panel.play-panel .hand-helper.off {
+    max-height: none;
+    overflow: visible;
+  }
+}
