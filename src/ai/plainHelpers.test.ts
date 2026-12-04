@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bluffNeeds, bluffSentence, callNeeds, fractionText, outsChance, outsSentence, potShare, priceSentence, startingRank, timesIn } from "./plain";
+import { bluffNeeds, bluffSentence, callNeeds, fractionText, outsChance, outsSentence, potShare, priceSentence, rangeCutoff, startingRank, timesIn } from "./plain";
 import { CLASS_PERCENTILE } from "./combos";
 
 describe("pot shares", () => {
@@ -70,5 +70,12 @@ describe("starting hand rank", () => {
     expect(startingRank("JJ", CLASS_PERCENTILE)).toBe("the 4th-best of the 169 starting hands (only A-A, K-K and Q-Q are better)");
     expect(startingRank("KK", CLASS_PERCENTILE)).toBe("the 2nd-best of the 169 starting hands (only A-A is better)");
     expect(startingRank("72o", CLASS_PERCENTILE)).toMatch(/bottom half/);
+  });
+
+  it("puts a seat's range on the same scale", () => {
+    // The top 4 classes (AA-JJ) are 24 of 1,326 hands.
+    expect(rangeCutoff(24 / 1326, CLASS_PERCENTILE)).toEqual({ count: 4, edge: "J-J" });
+    const r = rangeCutoff(0.15, CLASS_PERCENTILE);
+    expect(r.count).toBeGreaterThan(19);
   });
 });

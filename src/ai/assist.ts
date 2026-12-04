@@ -12,7 +12,7 @@ import type { PurposeResult } from "./betPurpose";
 import { purposes, strengthReport } from "./coach";
 import type { OpponentModel } from "./likelihood";
 import { CLASS_PERCENTILE } from "./combos";
-import { chance, fractionText, handName, plainHolding, potShare, raiseShare, startingRank } from "./plain";
+import { chance, handName, plainHolding, potShare, raiseShare, rangeCutoff, startingRank } from "./plain";
 import { liveRows } from "./plainCoach";
 import { createRangeBot, SOLID_REG, type OptionEval } from "./rangeBot";
 
@@ -91,7 +91,8 @@ export function assistHand(view: PublicHandState, models: Record<string, Opponen
     const { strength, width } = t.chart;
     const inRange = strength >= 1 - width;
     const rank = startingRank(t.myHand, CLASS_PERCENTILE);
-    const you = `You have ${handName(t.myHand)}${rank ? `: ${rank}` : ""}. From your seat, good players only play about ${fractionText(width)} of the hands they're dealt. ${inRange ? "Yours is one of them." : "Yours isn't."}`;
+    const cut = rangeCutoff(width, CLASS_PERCENTILE);
+    const you = `You have ${handName(t.myHand)}${rank ? `: ${rank}` : ""}. From your seat, good players only play about the best ${cut.count} of the 169, down to about ${cut.edge}. ${inRange ? "Yours is one of them." : "Yours isn't."}`;
     const out: HandAssist = { ...base, you };
     if (mode === "suggest") {
       const raise = decision.action.type === "raise";

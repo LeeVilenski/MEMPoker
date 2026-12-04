@@ -248,3 +248,15 @@ export function startingRank(cls: string, all: Record<string, number>): string {
   const half = n <= order.length / 2 ? "top" : "bottom";
   return `about the ${ordinal(Math.round(n / 5) * 5 || n)}-best of the ${order.length} starting hands (${half} half)`;
 }
+
+/**
+ * A playing range on the same scale as startingRank: how many of the 169
+ * starting hands it covers, and the weakest one in it.
+ * `width` is the share of dealt hands (combos) the range plays.
+ */
+export function rangeCutoff(width: number, all: Record<string, number>): { count: number; edge: string } {
+  const order = Object.entries(all).sort((a, b) => b[1] - a[1]);
+  const inside = order.filter(([, p]) => p >= 1 - width);
+  const last = inside.at(-1) ?? order[0];
+  return { count: Math.max(1, inside.length), edge: classWords(last[0]) };
+}
