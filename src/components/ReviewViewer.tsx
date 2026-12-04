@@ -257,6 +257,24 @@ export function ReviewViewer({
                   );
                 })}
               </div>
+              {review.ranges && review.ranges.length > 0 && (
+                <>
+                  <h3 className="review-subheading">What their betting said</h3>
+                  <p className="muted range-intro">The hands each player's actions point to, step by step. Your own row is how the others saw you: they never see your cards.</p>
+                  <div className="range-stories">
+                    {review.ranges.map((r) => (
+                      <details key={r.name} className="range-story" open={!r.isYou}>
+                        <summary><b>{r.isYou ? "You, as they saw you" : r.name}</b> <small>{r.position}</small></summary>
+                        <ol>
+                          {r.steps.map((st, i) => (
+                            <li key={i}><b>{st.action}</b><span>{st.summary}</span></li>
+                          ))}
+                        </ol>
+                      </details>
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <p className="muted">The coach review is still being prepared for this hand.</p>

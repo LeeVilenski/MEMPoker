@@ -180,6 +180,14 @@ export function exportHandText(h: HandState, heroId: string, review?: HandReview
     out.push("--- Coach summary ---");
     out.push(review.plainSummary ?? review.summary);
   }
+  if (review?.ranges?.length) {
+    out.push("");
+    out.push("--- What their betting said (likely ranges) ---");
+    for (const r of review.ranges) {
+      out.push(r.isYou ? "You, as the others saw you (they can't see your cards):" : `${r.name} (${r.position}):`);
+      for (const st of r.steps) out.push(`  ${st.action}: ${st.summary}`);
+    }
+  }
   out.push("");
   return out.join("\n");
 }

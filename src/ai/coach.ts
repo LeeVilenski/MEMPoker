@@ -13,6 +13,7 @@ import type { HandState, LogEntry, PlayerAction } from "@/engine/types";
 import type { OpponentModel } from "./likelihood";
 import { coachingText, isSuitedAce, plainCoaching, sizeDirection, type PlainCoaching } from "./plainCoach";
 import { createRangeBot, SOLID_REG, type OptionEval, type Thought } from "./rangeBot";
+import { rangeStories, type RangeStory } from "./rangeStory";
 
 export type Verdict = "good" | "close" | "small-mistake" | "mistake";
 
@@ -54,6 +55,8 @@ export interface HandReview {
   plainSummary?: string;
   /** Opponents' cards shown at showdown, one line each. */
   shown?: string[];
+  /** What each player's actions said about their range, step by step (yours as the others read it). */
+  ranges?: RangeStory[];
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -348,7 +351,13 @@ export function reviewHand(
     summary = `Well played: no clear mistakes.`;
   }
   if (reveal.length) summary += ` ${reveal.join(" ")}`;
-  return { decisions, summary, plainSummary: plainSummary(decisions, worst, net, !!hand.result?.wentToShowdown, reveal), shown: reveal };
+  return {
+    decisions,
+    summary,
+    plainSummary: plainSummary(decisions, worst, net, !!hand.result?.wentToShowdown, reveal),
+    shown: reveal,
+    ranges: decisions.length ? rangeStories(hand, heroId, models) : undefined,
+  };
 }
 
 // ---------------------------------------------------------------------------
