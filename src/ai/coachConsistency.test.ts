@@ -45,6 +45,9 @@ describe("coach cards never contradict themselves", () => {
 describe("the maths line", () => {
   // Three-way pot: Kate (button) opens, Holly (small blind) and you (big blind) call.
   function multiwayRiver(...river: PlayerAction[]): HandState {
+    return multiwayRiverWith("Qh 8d", ...river);
+  }
+  function multiwayRiverWith(hero: string, ...river: PlayerAction[]): HandState {
     let s = startHand(
       {
         matchSeed: "m", handNumber: 3, smallBlind: 100, bigBlind: 200, buttonIndex: 0,
@@ -54,7 +57,7 @@ describe("the maths line", () => {
           { id: "human", name: "You", stack: 20000, isHuman: true },
         ],
       },
-      { deck: riggedDeck(["6h 5c", "Qs Td", "Ac 3d"], "Jd 8s 4h Th 2c") },
+      { deck: riggedDeck(["6h 5c", hero, "Ac 3d"], "Jd 8s 4h Th 2c") },
     );
     s = play(s, { type: "raise", to: 600 }, { type: "call" }, { type: "call" });
     s = play(s, { type: "check" }, { type: "check" }, { type: "bet", to: 600 }, { type: "call" }, { type: "call" });
@@ -67,15 +70,21 @@ describe("the maths line", () => {
     const bet = reviewHand(h, "human").decisions.at(-1)!;
     expect(bet.best).toBe("Check");
     const c = bet.coaching!;
-    expect(c.maths).toMatch(/Betting 2,700 to win 3,600 needs them to fold/);
-    expect(c.maths).toMatch(/both of them have to fold/);
-    expect(c.maths).toMatch(/turns it into a bluff/);
+    expect(c.maths).toMatch(/mostly beat a pair of eights/);
+    expect(c.tip).toMatch(/most of the hands that call beat you/);
     // They both folded: the card says so, and why it's still a mistake over time.
     expect(bet.followUp).toBe("they-folded");
     expect(c.maths).toMatch(/It worked this time/);
     // Both opponents are described, not just one.
     expect(c.table).toMatch(/Kate S\./);
     expect(c.table).toMatch(/Holly D\./);
+  });
+
+  it("values a multiway river bet per caller: a pair of tens is a thin value bet when they've both checked", () => {
+    const h = multiwayRiverWith("Qs Td", { type: "check" }, { type: "bet", to: 2700 }, { type: "fold" }, { type: "fold" });
+    const bet = reviewHand(h, "human").decisions.at(-1)!;
+    expect(bet.best).toMatch(/^Bet/);
+    expect(bet.coaching!.maths).not.toMatch(/turns it into a bluff/);
   });
 
   it("shows the price of a call", () => {
@@ -88,7 +97,7 @@ describe("the maths line", () => {
     const h = multiwayRiver({ type: "check" }, { type: "bet", to: 2700 }, { type: "fold" }, { type: "fold" });
     const text = exportHandText(h, "human", reviewHand(h, "human"), "WSOP Main Event");
     expect(text).toMatch(/^MEMPoker · WSOP Main Event · Hand #3/);
-    expect(text).toMatch(/My cards: Q♠ 10♦/);
+    expect(text).toMatch(/My cards: Q♥ 8♦/);
     expect(text).toMatch(/COACH: (Small mistake|Mistake) \(better: Check\)/);
     expect(text).toMatch(/The maths: /);
     expect(text).toMatch(/Coach's detailed working: /);
