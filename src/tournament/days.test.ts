@@ -48,6 +48,15 @@ describe("multi-day events", () => {
   });
 });
 
+describe("field atmosphere milestones", () => {
+  it("announces the final table when a smaller event reaches one table", () => {
+    let t = createTournament({ ...base, field: 12, tableSize: 9, levelsPerDay: undefined, seed: "final-table-milestone" });
+    for (let i = 0; i < 100 && t.remaining > 9 && !t.finished; i++) t = completeRound(t, null);
+    expect(t.remaining).toBeLessThanOrEqual(9);
+    expect(t.feed.some((item) => item.text.startsWith("The final table!"))).toBe(true);
+  });
+});
+
 describe("scheduled tournament breaks and chip colour-ups", () => {
   it("pauses after the configured number of levels and resumes at the next level", () => {
     const config = { ...base, levelsPerDay: undefined, breakEveryLevels: 2, breakDurationMinutes: 15, seed: "scheduled-break" };
