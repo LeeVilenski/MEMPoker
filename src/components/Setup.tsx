@@ -85,8 +85,20 @@ function Differences() {
   );
 }
 
-export function Setup({ saved, onStart, onResume }: { saved: Session | null; onStart: (s: Settings) => void; onResume: () => void }) {
+export function Setup({ saved, onStart, onResume, onLoadSave }: { saved: Session | null; onStart: (s: Settings) => void; onResume: () => void; onLoadSave: (s: Session) => void }) {
   const [s, setS] = useState<Settings>({ ...DEFAULT_SETTINGS, ...saved?.settings });
+  const [importError, setImportError] = useState("");
+  const saveInput = useRef<HTMLInputElement>(null);
+  const importSave = async (file?: File) => {
+    if (!file) return;
+    try {
+      const restored = parseSessionSave(await file.text());
+      setImportError("");
+      onLoadSave(restored);
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "Couldn't read that save file.");
+    }
+  };
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((x) => ({ ...x, [k]: v }));
   const resumable = saved && saved.hand && !(saved.tournament?.finished);
   const t = s.mode === "tournament";
