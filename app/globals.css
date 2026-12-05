@@ -2048,7 +2048,13 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 .poker-stack[data-height="deep"] i { background: repeating-linear-gradient(90deg, #f7f0dc 0 2px, #d6a63d 2px 4px); }
 @media (max-width: 390px) {
   .pstack-visual { gap: 3px; }
-  .poker-stack { transform: scale(.9); transform-origin: center; }
+  .poker-stack { transform: scale(.85); transform-origin: center; }
+}
+
+/* On very narrow phones, retain the chip count and drop only the decoration. */
+@media (max-width: 360px) {
+  .poker-stack { display: none; }
+  .pstack-visual { gap: 0; }
 }
 
 
