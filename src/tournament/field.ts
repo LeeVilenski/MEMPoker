@@ -61,7 +61,7 @@ export interface SimTable {
 
 export interface FeedItem {
   hand: number;
-  kind: "bust" | "level" | "move" | "bubble" | "final" | "money" | "info";
+  kind: "bust" | "level" | "move" | "bubble" | "final" | "money" | "info" | "chip-leader";
   text: string;
 }
 
@@ -405,6 +405,7 @@ export function eliminate(t: TournamentState, busts: Bust[]) {
 function announceFieldMilestones(t: TournamentState, before: number) {
   if (t.finished || t.config.field < 18) return;
   const milestones = [
+    { at: t.config.tableSize, label: "The final table" },
     { at: Math.floor(t.config.field / 2), label: "Half the field" },
     { at: Math.max(t.prizes.length + 1, Math.floor(t.config.field / 10)), label: "The final 10% of the field" },
     { at: 100, label: "The final 100" },
@@ -420,6 +421,23 @@ function announceFieldMilestones(t: TournamentState, before: number) {
       t.feed.push({ hand: t.round, kind: milestone.at <= 9 ? "final" : "info", text: `${milestone.label}! ${t.remaining.toLocaleString()} players remain in ${t.config.name ?? "the tournament"}.` });
     }
   }
+}
+
+/** Announce a genuine change at the top of the chip counts, not every hand. */
+function announceChipLeader(t: TournamentState, previous: TournamentState) {
+  if (t.finished || t.remaining < 2) return;
+  const oldLeader = standings(previous)[0];
+  const leader = standings(t)[0];
+  if (!leader || leader.id === oldLeader?.id) return;
+  const lv = currentLevel(t);
+  const bigBlinds = leader.stack / lv.bb;
+  const second = standings(t)[1];
+  const margin = second ? leader.stack - second.stack : leader.stack;
+  t.feed.push({
+    hand: t.round,
+    kind: "chip-leader",
+    text: `${leader.name} takes the tournament chip lead with ${leader.stack.toLocaleString()} (${bigBlinds.toFixed(1)} BB), ${margin.toLocaleString()} ahead of second place.`,
+  });
 }
 
 function crownWinner(t: TournamentState) {
@@ -506,6 +524,7 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
   eliminate(t, busts);
   if (!t.finished) balance(t, rng);
   announceFieldMilestones(t, beforeRemaining);
+  announceChipLeader(t, prev);
   updateHandForHand(t);
 
   t.round++;
