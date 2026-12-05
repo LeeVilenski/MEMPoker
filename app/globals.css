@@ -2050,3 +2050,59 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   .pstack-visual { gap: 3px; }
   .poker-stack { transform: scale(.9); transform-origin: center; }
 }
+
+
+/* A short tournament HUD on phones; secondary live details stay one tap away. */
+.tbar-more { display: none; }
+@media (max-width: 700px), (pointer: coarse) {
+  .tbar-compact {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    justify-content: initial;
+    gap: 4px 7px;
+    padding: 5px 7px;
+    font-size: .68rem;
+    line-height: 1.25;
+  }
+  .tbar-compact > span { min-width: 0; }
+  .tbar-compact .tbar-name { grid-column: 1; font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tbar-compact .tbar-table { grid-column: 2 / 4; justify-self: end; white-space: nowrap; padding: 2px 5px; }
+  .tbar-compact > span:nth-of-type(1) { min-width: 0; }
+  .tbar-compact .tbar-leader,
+  .tbar-compact .tbar-next,
+  .tbar-compact .tbar-break-clock,
+  .tbar-compact .tbar-day,
+  .tbar-compact .tbar-alert,
+  .tbar-compact .tbar-latest { display: none; }
+  .tbar-compact .zone { font-size: .66rem; white-space: nowrap; }
+  .tbar-compact .tbar-more {
+    display: block;
+    position: relative;
+    justify-self: end;
+    grid-column: 3;
+    grid-row: 3;
+    font-size: .68rem;
+  }
+  .tbar-more summary {
+    cursor: pointer;
+    list-style: none;
+    color: var(--gold);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .tbar-more summary::-webkit-details-marker { display: none; }
+  .tbar-more[open] { grid-column: 1 / -1; justify-self: stretch; }
+  .tbar-more-content {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px 10px;
+    padding: 6px 2px 2px;
+    border-top: 1px solid rgba(255,255,255,.1);
+    color: var(--muted);
+  }
+  .tbar-more-content .tbar-latest { display: block; flex: 1 1 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .game-shell .action-key,
+  .game-shell .controls-inner kbd.action-key,
+  .game-shell .controls-inner .preset-key { display: none !important; }
+}
