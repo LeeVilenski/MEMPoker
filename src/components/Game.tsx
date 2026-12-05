@@ -248,8 +248,19 @@ export default function Game() {
                 simple={simple}
               />
 
-              <div className="mobile-hand-helper">
-                {myTurn && <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />}
+              <div className="mobile-hand-helper" aria-label="Hand coaching">
+                {myTurn ? (
+                  <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />
+                ) : hand.isComplete && review ? (
+                  <div className="mobile-coach-review" aria-live="polite">
+                    <p className="coach-summary">🎓 {summaryOf(review)}</p>
+                    {simple && keyOf(review)?.coaching && <CoachCard d={keyOf(review)!} showStreet compact />}
+                  </div>
+                ) : (
+                  <p className="mobile-coach-waiting muted">
+                    {actor ? `${actor.name} is thinking. Your turn will appear here when the action reaches you.` : "The hand is in progress."}
+                  </p>
+                )}
               </div>
 
               <section className="controls">
