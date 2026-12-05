@@ -349,6 +349,47 @@ export function loadSession(): Session | null {
   }
 }
 
+/** A portable, complete save file. Unlike the browser autosave, this can be kept and restored later or on another device. */
+export interface SessionSaveFile {
+  app: "MEMPoker";
+  saveVersion: 1;
+  savedAt: string;
+  session: Session;
+}
+
+export function serializeSessionSave(session: Session): string {
+  const save: SessionSaveFile = {
+    app: "MEMPoker",
+    saveVersion: 1,
+    savedAt: new Date().toISOString(),
+    session,
+  };
+  return JSON.stringify(save, null, 2);
+}
+
+/** Parse and minimally validate a portable save before allowing it to replace the current game. */
+export function parseSessionSave(raw: string): Session {
+  const parsed = JSON.parse(raw) as Partial<SessionSaveFile>;
+  if (parsed.app !== "MEMPoker" || parsed.saveVersion !== 1 || !parsed.session) {
+    throw new Error("This isn't a recognised MEMPoker save file.");
+  }
+  const s = parsed.session;
+  if (
+    s.version !== 2 ||
+    !s.settings ||
+    !s.match ||
+    !Array.isArray(s.match.hands) ||
+    !Array.isArray(s.match.seats) ||
+    !s.hand ||
+    !s.hand.config ||
+    !Array.isArray(s.hand.players) ||
+    !Array.isArray(s.hand.log)
+  ) {
+    throw new Error("The save file is incomplete or uses an unsupported game version.");
+  }
+  return { ...s, settings: { ...DEFAULT_SETTINGS, ...s.settings } } as Session;
+}
+
 export interface HelpGroup {
   hands: number;
   decisions: number;
