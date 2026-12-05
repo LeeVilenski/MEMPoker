@@ -31,6 +31,8 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
   const table = t.tables.find((x) => x.id === hero?.tableId);
   const tableNumber = table ? (table.number ?? table.id + 1) : undefined;
   const seated = table?.seats.filter(Boolean).length ?? 0;
+  const latest = t.feed.at(-1);
+  const recentUpdate = latest && latest.hand >= t.round - 1 ? latest : undefined;
   return (
     <div className="tbar tbar-compact" aria-label="Tournament status">
       {t.config.name && <b className="tbar-name">{t.config.name}</b>}
@@ -49,6 +51,7 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
       {heroAlive(t) && toMoney > 0 && toMoney <= Math.max(3, Math.round(paid * 0.1)) && (
         <span className="tbar-alert" title="Calls risking your stack need more equity now">🫧 Bubble · {toMoney} to money</span>
       )}
+      {recentUpdate && <span className={`tbar-latest ${recentUpdate.kind}`} title={recentUpdate.text}>Latest · {recentUpdate.text}</span>}
     </div>
   );
 }
