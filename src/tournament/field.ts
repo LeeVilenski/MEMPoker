@@ -341,6 +341,7 @@ export function eliminate(t: TournamentState, busts: Bust[]) {
   if (!busts.length) return;
   for (const b of busts) b.tableId = t.entrants[b.id].tableId;
   const paid = t.prizes.length;
+  const chipLeaderId = standings(t)[0]?.id;
   const tablesInvolved = new Set(busts.map((b) => b.tableId)).size;
 
   if (t.handForHand && tablesInvolved > 1 && busts.length < t.remaining) {
@@ -390,11 +391,11 @@ export function eliminate(t: TournamentState, busts: Bust[]) {
     const isHero = b.id === t.heroId;
     const heroSeated = !isHero && table.id === heroTableOrNull(t)?.id;
     // Only report busts that matter to you: your table, the money, or the last 30.
-    if (isHero || heroSeated || place <= Math.max(paid, 30) || t.config.field <= 30) {
+    if (isHero || heroSeated || b.id === chipLeaderId || place <= Math.max(paid, 30) || t.config.field <= 30) {
       t.feed.push({
         hand: t.round,
         kind: "bust",
-        text: `${isHero ? "You" : e.name} ${isHero ? "bust" : "busts"} in ${ordinal(place)}${e.prize ? ` (${money(t, e.prize)})` : ""}${heroSeated && !isHero ? " at your table" : ""}`,
+        text: `${isHero ? "You" : e.name} ${isHero ? "bust" : "busts"} in ${ordinal(place)}${e.prize ? ` (${money(t, e.prize)})` : ""}${heroSeated && !isHero ? " at your table" : ""}${b.id === chipLeaderId && !isHero ? " — the tournament chip leader is eliminated" : ""}`,
       });
     }
     if (place === paid + 1) t.feed.push({ hand: t.round, kind: "bubble", text: `The bubble has burst! Everyone left is in the money.` });
