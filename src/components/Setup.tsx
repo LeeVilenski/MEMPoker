@@ -116,6 +116,9 @@ export function Setup({ saved, onStart, onResume, onLoadSave }: { saved: Session
         coach reviews your decisions.
       </p>
 
+      <AccountPanel />
+      <CloudSaveList onLoadSave={onLoadSave} />
+
       {resumable && (
         <button className="resume" onClick={onResume}>
           Resume:{" "}
