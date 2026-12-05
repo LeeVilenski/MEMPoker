@@ -251,6 +251,10 @@ export default function Game() {
                 simple={simple}
               />
 
+              <div className="mobile-hand-helper">
+                {myTurn && <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />}
+              </div>
+
               <section className="controls">
             {ended ? (
               <div className="result">
