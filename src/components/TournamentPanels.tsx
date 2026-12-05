@@ -58,6 +58,18 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
         <span className="tbar-alert" title="Calls risking your stack need more equity now">🫧 Bubble · {toMoney} to money</span>
       )}
       {recentUpdate && <span className={`tbar-latest ${recentUpdate.kind}`} title={recentUpdate.text}>Latest · {recentUpdate.text}</span>}
+      <details className="tbar-more">
+        <summary>More</summary>
+        <div className="tbar-more-content">
+          {chipLeader && <span>♛ {chipLeader.name} · {chipLeader.stack.toLocaleString()}</span>}
+          <span>Level ends in {handsLeft} hands</span>
+          {t.config.breakEveryLevels && <span>Next break after Level {(Math.floor((t.levelIndex + 1) / t.config.breakEveryLevels) + 1) * t.config.breakEveryLevels}</span>}
+          {t.config.levelsPerDay && <span>{t.dayBreak ? `End of Day ${t.dayBreak.day}` : `Day ${dayOf(t)} · ${levelsLeftToday(t) === 1 ? "last level today" : `${levelsLeftToday(t)} levels left today`}`}</span>}
+          {t.handForHand && <span>⏱ Hand-for-hand</span>}
+          {heroAlive(t) && toMoney > 0 && toMoney <= Math.max(3, Math.round(paid * 0.1)) && <span>🫧 Bubble · {toMoney} to money</span>}
+          {recentUpdate && <span className={`tbar-latest ${recentUpdate.kind}`}>Latest · {recentUpdate.text}</span>}
+        </div>
+      </details>
     </div>
   );
 }
