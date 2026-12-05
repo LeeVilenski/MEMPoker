@@ -79,6 +79,67 @@ export default function Game() {
   const [copied, setCopied] = useState(false);
   const [mainTab, setMainTab] = useState<"play" | "hand" | "coaching" | "stats" | "history">("play");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [showdownPresentation, setShowdownPresentation] = useState<{
+    handNumber: number;
+    phase: "announcement" | "players" | "board";
+    revealedCards: Record<string, number>;
+    revealIndex: number;
+    boardCount: number;
+  } | null>(null);
+  const currentHand = g.session?.hand;
+
+  // Dramatic reveals are presentation-only: the engine has already resolved the hand.
+  useEffect(() => {
+    if (!currentHand?.isComplete) {
+      setShowdownPresentation(null);
+      return;
+    }
+    const allIn = currentHand.log.some((entry) => entry.kind === "action" && entry.isAllIn);
+    const showdownCount = currentHand.log.filter((entry) => entry.kind === "showdown").length;
+    if (!allIn || showdownCount < 2 || currentHand.board.length < 3) {
+      setShowdownPresentation(null);
+      return;
+    }
+    setShowdownPresentation({
+      handNumber: currentHand.config.handNumber,
+      phase: "announcement",
+      revealedCards: {},
+      revealIndex: 0,
+      boardCount: 0,
+    });
+  }, [currentHand]);
+
+  useEffect(() => {
+    if (!showdownPresentation || !currentHand || showdownPresentation.handNumber !== currentHand.config.handNumber) return;
+    const showdownPlayers = currentHand.log.filter((entry) => entry.kind === "showdown");
+    const totalHoleCards = showdownPlayers.length * 2;
+    let delay = 0;
+    const advance = () => {
+      setShowdownPresentation((state) => {
+        if (!state) return state;
+        if (state.phase === "announcement") return { ...state, phase: "players" };
+        if (state.phase === "players") {
+          if (state.revealIndex < totalHoleCards) {
+            const player = showdownPlayers[Math.floor(state.revealIndex / 2)];
+            const cardCount = (state.revealIndex % 2) + 1;
+            return {
+              ...state,
+              revealIndex: state.revealIndex + 1,
+              revealedCards: { ...state.revealedCards, [player.playerId]: cardCount },
+            };
+          }
+          return { ...state, phase: "board" };
+        }
+        if (state.boardCount < currentHand.board.length) return { ...state, boardCount: state.boardCount + 1 };
+        return null;
+      });
+    };
+    if (showdownPresentation.phase === "announcement") delay = 1500;
+    else if (showdownPresentation.phase === "players") delay = 700;
+    else delay = 750;
+    const timer = window.setTimeout(advance, delay);
+    return () => window.clearTimeout(timer);
+  }, [showdownPresentation, currentHand]);
 
   // Space advances a completed hand, but never hijacks typing or normal button activation.
   useEffect(() => {
@@ -147,6 +208,11 @@ export default function Game() {
   const ended = session.seedRevealed;
   const sessionNet = session.match.hands.reduce((t, h) => t + (h.result?.net[HERO_ID] ?? 0), 0);
   const shown = new Set(hand.log.filter((e) => e.kind === "showdown").map((e) => (e as { playerId: string }).playerId));
+  const activeShowdown = showdownPresentation?.handNumber === hand.config.handNumber ? showdownPresentation : null;
+  const showdownEntries = hand.log.filter((entry) => entry.kind === "showdown");
+  const lastRevealedPlayer = activeShowdown && activeShowdown.revealIndex > 0
+    ? showdownEntries[Math.ceil(activeShowdown.revealIndex / 2) - 1]
+    : null;
   const review = session.reviews[hand.config.handNumber];
   const completed = [...session.match.hands].reverse();
   const simple = session.settings.explain !== "detailed";
@@ -267,12 +333,35 @@ export default function Game() {
                 hand={hand}
                 heroId={HERO_ID}
                 seats={seats}
-                reveal={(id) => shown.has(id)}
+                reveal={(id) => activeShowdown ? false : shown.has(id)}
+                revealCards={activeShowdown?.revealedCards}
+                boardVisibleCount={activeShowdown ? activeShowdown.boardCount : hand.board.length}
                 stats={g.stats}
                 showStyles={session.settings.showStyles}
                 hud={session.settings.hud}
                 simple={simple}
               />
+              {activeShowdown && (
+                <div className={`showdown-banner ${activeShowdown.phase}`} role="status" aria-live="polite">
+                  <span className="showdown-kicker">
+                    {activeShowdown.phase === "announcement" ? "THE MOMENT OF TRUTH" : activeShowdown.phase === "players" ? "SHOWDOWN" : "THE BOARD"}
+                  </span>
+                  <strong>
+                    {activeShowdown.phase === "announcement"
+                      ? "ALL IN"
+                      : activeShowdown.phase === "players"
+                        ? lastRevealedPlayer?.description ?? "Revealing the hands"
+                        : activeShowdown.boardCount < 3 ? "The flop" : activeShowdown.boardCount === 3 ? "The turn" : activeShowdown.boardCount === 4 ? "The river" : "And the winner is…"}
+                  </strong>
+                  <span className="showdown-sub">
+                    {activeShowdown.phase === "announcement"
+                      ? "No more decisions. The cards will decide it."
+                      : activeShowdown.phase === "players"
+                        ? lastRevealedPlayer?.playerId === HERO_ID ? "Your hand" : lastRevealedPlayer?.playerId ? nameOf(lastRevealedPlayer.playerId) : "Players reveal their cards"
+                        : activeShowdown.boardCount < 5 ? "One card at a time." : "The result is in."}
+                  </span>
+                </div>
+              )}
 
               <div className="mobile-hand-helper" aria-label="Hand coaching">
                 {myTurn ? (
