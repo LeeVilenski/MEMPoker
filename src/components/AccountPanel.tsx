@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "./AuthProvider";
 
 export function AccountPanel() {
@@ -12,6 +12,17 @@ export function AccountPanel() {
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!auth?.supabase) return;
+    const { data } = auth.supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setMode("reset");
+        setMessage("Choose a new password for your account.");
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [auth?.supabase]);
 
   if (!auth) return <section className="account-panel"><b>Accounts unavailable</b><p className="muted tiny">Supabase environment settings have not been configured for this deployment.</p></section>;
 
