@@ -41,7 +41,8 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
       <span><b>{t.remaining.toLocaleString()}</b>/{t.config.field.toLocaleString()} players left</span>
       {heroAlive(t) && <span>You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
       <span className={`zone ${zone.zone}`} title={zone.advice}>M {m.toFixed(1)}</span>
-      <span className="tbar-next">Next level in {handsLeft}</span>
+      <span className="tbar-next">Level ends in {handsLeft} hands</span>
+      {t.config.breakEveryLevels && <span className="tbar-break-clock">Next break after Level {(Math.floor((t.levelIndex + 1) / t.config.breakEveryLevels) + 1) * t.config.breakEveryLevels}</span>}
       {t.config.levelsPerDay && (
         <span className="tbar-day" title="Live events play over several days: after the last level of the day everyone bags their chips">
           {t.dayBreak ? `End of Day ${t.dayBreak.day}` : `Day ${dayOf(t)} · ${levelsLeftToday(t) === 1 ? "last level today" : `${levelsLeftToday(t)} levels left today`}`}
@@ -225,6 +226,26 @@ export function TableNews({ changes, onClose, tableNumber, seat }: { changes: Ta
 }
 
 /** The end of a playing day: bag your chips and come back tomorrow. */
+export function ScheduledBreak({ t, onResume }: { t: TournamentState; onResume: () => void }) {
+  const b = t.scheduledBreak!;
+  const lv = currentLevel(t);
+  return (
+    <div className="day-end scheduled-break" role="dialog" aria-label="Scheduled tournament break">
+      <div className="day-end-bag" aria-hidden="true">☕</div>
+      <h3>15-minute tournament break</h3>
+      <p className="muted">The tournament clock is paused. Players can leave the table, get refreshments and return before the next level.</p>
+      <dl className="day-end-stats">
+        <div><dt>Just completed</dt><dd><b>Level {b.afterLevel}</b></dd></div>
+        <div><dt>Break length</dt><dd>{b.durationMinutes} minutes</dd></div>
+        <div><dt>Players remaining</dt><dd>{t.remaining.toLocaleString()}</dd></div>
+        <div><dt>Your stack</dt><dd>{t.entrants[t.heroId].stack.toLocaleString()} ({(t.entrants[t.heroId].stack / lv.bb).toFixed(1)} BB)</dd></div>
+      </dl>
+      <p>Play resumes at <b>Level {lv.level}</b>: blinds {lv.sb.toLocaleString()}/{lv.bb.toLocaleString()}, ante {lv.ante.toLocaleString()}.</p>
+      <button onClick={onResume}>Resume tournament</button>
+    </div>
+  );
+}
+
 export function DayEnd({ t, onNextDay }: { t: TournamentState; onNextDay: () => void }) {
   const d = t.dayBreak!;
   const lv = currentLevel(t);
