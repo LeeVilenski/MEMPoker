@@ -232,7 +232,7 @@ export function ScheduledBreak({ t, onResume }: { t: TournamentState; onResume: 
   return (
     <div className="day-end scheduled-break" role="dialog" aria-label="Scheduled tournament break">
       <div className="day-end-bag" aria-hidden="true">☕</div>
-      <h3>15-minute tournament break</h3>
+      <h3>{b.durationMinutes}-minute tournament break</h3>
       <p className="muted">The tournament clock is paused. Players can leave the table, get refreshments and return before the next level.</p>
       <dl className="day-end-stats">
         <div><dt>Just completed</dt><dd><b>Level {b.afterLevel}</b></dd></div>
