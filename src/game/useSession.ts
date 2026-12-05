@@ -205,6 +205,7 @@ export function useSession() {
     stats,
     models,
     start,
+    restore,
     act,
     nextHand: () => setSession((s) => (s ? dealNext(s) : s)),
     rebuy: () => setSession((s) => (s ? rebuyHero(s) : s)),
