@@ -6,7 +6,7 @@ import type { Thought } from "@/ai/rangeBot";
 import { prettyCard } from "@/engine/cards";
 import { helpSplit, HERO_ID, heroBust, tournamentSeats } from "@/game/session";
 import { formatMoney, heroAlive, levelHands, ordinal } from "@/tournament/field";
-import { DayEnd, TableNews, TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
+import { DayEnd, ScheduledBreak, TableNews, TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
 import { useSession } from "@/game/useSession";
 import { download, exportJson, exportText } from "@/lib/export";
 import { Controls } from "./Controls";
@@ -274,6 +274,11 @@ export default function Game() {
                 {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
                 <p className="muted waiting">The other {Math.max(0, t.tables.length - 1).toLocaleString()} tables are finishing their hands…</p>
               </div>
+            ) : t && hand.isComplete && t.scheduledBreak && heroAlive(t) ? (
+              <>
+                {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
+                <ScheduledBreak t={t} onResume={g.resumeBreak} />
+              </>
             ) : t && hand.isComplete && t.dayBreak && heroAlive(t) ? (
               <>
                 {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
