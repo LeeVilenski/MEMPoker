@@ -5,6 +5,8 @@ import { DEFAULT_SETTINGS, parseSessionSave, type Session, type Settings } from 
 import { formatMoney } from "@/tournament/field";
 import { PRESETS, type Currency } from "@/tournament/presets";
 import { paidPlaces, payouts, SPEEDS, type Speed } from "@/tournament/structure";
+import { AccountPanel } from "./AccountPanel";
+import { CloudSaveList } from "./CloudSaveList";
 
 function Choice<T extends string | number | boolean>({
   label,
