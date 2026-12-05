@@ -147,7 +147,12 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
                   <span className="badge">{simple ? seatName(p.position) : p.position}</span>
                 </div>
                 <div className="pmeta">
-                  <span className="pstack">{fmt(p.stack)}</span>
+                  <span className="pstack-visual" aria-label={`Chip stack: ${fmt(p.stack)}`}>
+                    <span className="poker-stack" aria-hidden="true" data-height={p.stack <= 0 ? "empty" : p.stack < 1000 ? "short" : p.stack < 5000 ? "medium" : p.stack < 20000 ? "tall" : "deep"}>
+                      <i /><i /><i /><i /><i />
+                    </span>
+                    <span className="pstack">{fmt(p.stack)}</span>
+                  </span>
                   {status && <span className={`paction ${status === "Folded" ? "fold" : status === "Check" ? "check" : "allin"}`}>{status}</span>}
                 </div>
                 {((showStyles && info?.profile) || (hud && !isHero && st && st.hands > 0)) && (
