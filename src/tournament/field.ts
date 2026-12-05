@@ -33,6 +33,10 @@ export interface TournamentConfig {
    * their chips and comes back tomorrow. Unset for one-sitting tournaments.
    */
   levelsPerDay?: number;
+  /** Live-event breaks after this many completed levels (e.g. every 2 levels). */
+  breakEveryLevels?: number;
+  /** Announced length of each scheduled break. */
+  breakDurationMinutes?: number;
 }
 
 export interface Entrant {
@@ -88,10 +92,17 @@ export interface TournamentState {
   levelUpNext?: boolean;
   /** Hand-for-hand play on the money bubble: every table plays one hand at a time. */
   handForHand?: boolean;
+  /** Set during an in-event scheduled break until play resumes. */
+  scheduledBreak?: ScheduledBreak;
   /** Set at the end of a playing day (multi-day events) until you start the next day. */
   dayBreak?: DayBreak;
   /** Players left when the current day started. */
   dayStartRemaining?: number;
+}
+
+export interface ScheduledBreak {
+  afterLevel: number;
+  durationMinutes: number;
 }
 
 export interface DayBreak {
@@ -125,6 +136,15 @@ export function levelsPerDayFor(handsPerLevel: number): number {
 }
 
 /** Come back tomorrow: clear the day break so dealing can continue. */
+export function startScheduledBreak(prev: TournamentState): TournamentState {
+  if (!prev.scheduledBreak) return prev;
+  const t = structuredClone(prev);
+  const b = t.scheduledBreak;
+  t.scheduledBreak = undefined;
+  t.feed.push({ hand: t.round, kind: "info", text: `Play resumes after the ${b.durationMinutes}-minute break. Level ${currentLevel(t).level} continues.` });
+  return t;
+}
+
 export function startNextDay(prev: TournamentState): TournamentState {
   if (!prev.dayBreak) return prev;
   const t = structuredClone(prev);
@@ -491,6 +511,7 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
   t.round++;
   t.handsAtLevel++;
   if (!t.finished && t.handsAtLevel >= levelHands(t)) {
+    const previousLevel = currentLevel(t);
     t.levelIndex++;
     t.handsAtLevel = 0;
     const lv = currentLevel(t);
@@ -509,6 +530,23 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
       t.feed.push({ hand: t.round, kind: "info", text: `End of Day ${t.dayBreak.day}: ${t.remaining.toLocaleString()} players bag their chips.` });
     }
     t.feed.push({ hand: t.round, kind: "level", text: `Level ${lv.level}: blinds ${lv.sb.toLocaleString()}/${lv.bb.toLocaleString()}, ante ${lv.ante.toLocaleString()}` });
+    const colourUps = [
+      { at: 1000, denomination: 100 },
+      { at: 5000, denomination: 500 },
+      { at: 25000, denomination: 1000 },
+      { at: 100000, denomination: 5000 },
+    ];
+    for (const colourUp of colourUps) {
+      if (previousLevel.bb < colourUp.at && lv.bb >= colourUp.at) {
+        t.feed.push({ hand: t.round, kind: "info", text: `Chip colour-up: ${colourUp.denomination.toLocaleString()} chips are being removed from play. A chip race handles any remaining odd chips; your total stack is unchanged.` });
+      }
+    }
+    const breakEvery = t.config.breakEveryLevels;
+    if (!t.dayBreak && heroAlive(t) && breakEvery && breakEvery > 0 && t.levelIndex % breakEvery === 0) {
+      const durationMinutes = t.config.breakDurationMinutes ?? 15;
+      t.scheduledBreak = { afterLevel: previousLevel.level, durationMinutes };
+      t.feed.push({ hand: t.round, kind: "info", text: `Scheduled ${durationMinutes}-minute break. Players return for Level ${lv.level}.` });
+    }
   }
   t.history.push({ hand: t.round, stack: t.entrants[t.heroId].stack, avg: averageStack(t), left: t.remaining, level: currentLevel(t).level });
   if (t.feed.length > 400) t.feed = t.feed.slice(-400);
