@@ -27,11 +27,16 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
   const zone = zoneFor(m);
   const rank = standings(t).findIndex((e) => e.id === t.heroId) + 1;
   const toMoney = t.remaining - paid;
+  const hero = t.entrants[t.heroId];
+  const table = t.tables.find((x) => x.id === hero?.tableId);
+  const tableNumber = table ? (table.number ?? table.id + 1) : undefined;
+  const seated = table?.seats.filter(Boolean).length ?? 0;
   return (
     <div className="tbar tbar-compact" aria-label="Tournament status">
       {t.config.name && <b className="tbar-name">{t.config.name}</b>}
+      {heroAlive(t) && tableNumber !== undefined && <span className="tbar-table"><b>Table {tableNumber.toLocaleString()}</b> · Seat {hero.seat + 1} · {seated}/{t.config.tableSize} seated</span>}
       <span><b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}</span>
-      <span>{t.remaining.toLocaleString()}/{t.config.field.toLocaleString()} left</span>
+      <span><b>{t.remaining.toLocaleString()}</b>/{t.config.field.toLocaleString()} players left</span>
       {heroAlive(t) && <span>You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
       <span className={`zone ${zone.zone}`} title={zone.advice}>M {m.toFixed(1)}</span>
       <span className="tbar-next">Next level in {handsLeft}</span>
@@ -79,12 +84,12 @@ export function TournamentPanel({ t }: { t: TournamentState }) {
     <section className="panel">
       <details open>
         <summary>
-          <b>Tournament feed</b>
+          <b>Live tournament updates</b>
         </summary>
         <ul className="feed">
           {feed.map((f, i) => (
             <li key={i} className={f.kind}>
-              <span className="muted">#{f.hand}</span> {f.text}
+              <span className="muted">Hand {f.hand}</span> {f.text}
             </li>
           ))}
         </ul>
