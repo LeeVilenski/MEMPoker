@@ -2018,3 +2018,5 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 .cloud-save-action { display: inline-flex; align-items: center; gap: 6px; }
 .cloud-save-button { background: #286a4c !important; }
 .cloud-save-message { max-width: 130px; }
+
+.account-forgot { padding: 5px 0; background: transparent; color: var(--muted); font-size: .78rem; text-decoration: underline; }
