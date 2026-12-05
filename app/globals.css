@@ -1450,21 +1450,26 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   }
   .play-main {
     min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    padding-right: 2px;
+    overflow: visible;
+    padding-right: 0;
   }
   .play-main > .table {
     width: 100%;
-    height: clamp(390px, 55vh, 570px);
-    min-height: 390px;
+    height: clamp(300px, 44dvh, 470px);
+    min-height: 300px;
     max-height: none;
     flex: 0 0 auto;
     margin: 4px auto 8px;
   }
   .play-main > .table.tall {
-    height: clamp(420px, 59vh, 610px);
-    min-height: 420px;
+    height: clamp(320px, 47dvh, 500px);
+    min-height: 320px;
+  }
+  /* Let the coach copy flow naturally instead of creating a second
+     scrollbar inside the right-hand panel. */
+  .game-tab-panel.play-panel .play-coach-panel .hand-helper {
+    max-height: none;
+    overflow: visible;
   }
   .play-main > .controls {
     flex: 0 0 auto;
