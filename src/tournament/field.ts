@@ -404,13 +404,15 @@ export function eliminate(t: TournamentState, busts: Bust[]) {
 }
 
 function announceFieldMilestones(t: TournamentState, before: number) {
-  if (t.finished || t.config.field < 18) return;
+  if (t.finished) return;
   const milestones = [
     { at: t.config.tableSize, label: "The final table" },
-    { at: Math.floor(t.config.field / 2), label: "Half the field" },
-    { at: Math.max(t.prizes.length + 1, Math.floor(t.config.field / 10)), label: "The final 10% of the field" },
-    { at: 100, label: "The final 100" },
-    { at: 27, label: "The final 27 players" },
+    ...(t.config.field >= 18 ? [
+      { at: Math.floor(t.config.field / 2), label: "Half the field" },
+      { at: Math.max(t.prizes.length + 1, Math.floor(t.config.field / 10)), label: "The final 10% of the field" },
+    ] : []),
+    ...(t.config.field >= 100 ? [{ at: 100, label: "The final 100" }] : []),
+    ...(t.config.field >= 27 ? [{ at: 27, label: "The final 27 players" }] : []),
     { at: 3, label: "The final three" },
     { at: 2, label: "Heads-up play" },
   ];
@@ -423,8 +425,6 @@ function announceFieldMilestones(t: TournamentState, before: number) {
     }
   }
 }
-
-/** Announce a genuine change at the top of the chip counts, not every hand. */
 function announceChipLeader(t: TournamentState, previous: TournamentState) {
   if (t.finished || t.remaining < 2) return;
   const oldLeader = standings(previous)[0];
