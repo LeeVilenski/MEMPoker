@@ -426,9 +426,9 @@ function movePlayer(t: TournamentState, id: string, to: SimTable, rng: Rng) {
   t.entrants[id].tableId = to.id;
   t.entrants[id].seat = newSeat;
   const hero = heroTableOrNull(t);
-  if (id === t.heroId) t.feed.push({ hand: t.round, kind: "move", text: "Your table broke: you've been moved to a new table." });
-  else if (hero && to.id === hero.id) t.feed.push({ hand: t.round, kind: "move", text: `${t.entrants[id].name} joins your table` });
-  else if (hero && from.id === hero.id) t.feed.push({ hand: t.round, kind: "move", text: `${t.entrants[id].name} moves to another table` });
+  if (id === t.heroId) t.feed.push({ hand: t.round, kind: "move", text: `Your table (Table ${(from.number ?? from.id + 1).toLocaleString()}) has broken. You've moved to Table ${(to.number ?? to.id + 1).toLocaleString()}, Seat ${newSeat + 1}.` });
+  else if (hero && to.id === hero.id) t.feed.push({ hand: t.round, kind: "move", text: `${t.entrants[id].name} joins your table in Seat ${newSeat + 1}.` });
+  else if (hero && from.id === hero.id) t.feed.push({ hand: t.round, kind: "move", text: `${t.entrants[id].name} moves from your table (Table ${(from.number ?? from.id + 1).toLocaleString()}) to Table ${(to.number ?? to.id + 1).toLocaleString()}.` });
 }
 
 /** Break tables and balance players, like a tournament director. */
