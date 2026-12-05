@@ -1922,3 +1922,33 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   font-weight: 650;
 }
 .showdown-skip:hover { background: rgba(255,255,255,.16); }
+
+
+/* Cards fly in from the centre of the felt during a staged showdown. */
+.card.card-dealing {
+  transform-origin: 50% 50%;
+  animation: card-deal-in .48s cubic-bezier(.18,.78,.24,1) both;
+  will-change: transform, opacity;
+}
+@keyframes card-deal-in {
+  0% {
+    opacity: 0;
+    transform: translate(var(--deal-x, 0), 34px) scale(.58) rotate(-13deg);
+    filter: brightness(1.35);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(0, -3px) scale(1.045) rotate(1deg);
+    filter: brightness(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0);
+    filter: brightness(1);
+  }
+}
+.board .card.card-dealing { --deal-x: 0px; }
+.pcards .card.card-dealing { --deal-x: -28px; }
+@media (prefers-reduced-motion: reduce) {
+  .card.card-dealing { animation: none; will-change: auto; }
+}
