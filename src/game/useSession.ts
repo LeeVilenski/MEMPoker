@@ -16,6 +16,7 @@ import {
   loadSession,
   nextHand as dealNext,
   startNextDay,
+  resumeScheduledBreak,
   rebuyHero,
   saveSession,
   tournamentSeats,
@@ -143,6 +144,11 @@ export function useSession() {
     commitToSeed(s.match.seed).then((c) => setSession((x) => (x && x.match.seed === s.match.seed ? { ...x, commitment: c } : x)));
   }, []);
 
+  const restore = useCallback((saved: Session) => {
+    reviewing.current.clear();
+    setSession(saved);
+  }, []);
+
   const act = useCallback((a: PlayerAction) => {
     setSession((s) => {
       if (!s?.hand || s.hand.toAct === null || s.hand.players[s.hand.toAct].id !== HERO_ID) return s;
@@ -199,10 +205,12 @@ export function useSession() {
     stats,
     models,
     start,
+    restore,
     act,
     nextHand: () => setSession((s) => (s ? dealNext(s) : s)),
     rebuy: () => setSession((s) => (s ? rebuyHero(s) : s)),
     nextDay: () => setSession((s) => (s ? startNextDay(s) : s)),
+    resumeBreak: () => setSession((s) => (s ? resumeScheduledBreak(s) : s)),
     dismissTableNews: () => setSession((s) => (s ? { ...s, tableChanges: undefined } : s)),
     revealSeed: () => setSession((s) => (s ? { ...s, seedRevealed: true } : s)),
     setExplain: (explain: Settings["explain"]) => setSession((s) => (s ? { ...s, settings: { ...s.settings, explain } } : s)),

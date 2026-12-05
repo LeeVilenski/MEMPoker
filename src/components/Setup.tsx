@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { DEFAULT_SETTINGS, type Session, type Settings } from "@/game/session";
+import { useRef, useState } from "react";
+import { DEFAULT_SETTINGS, parseSessionSave, type Session, type Settings } from "@/game/session";
 import { formatMoney } from "@/tournament/field";
 import { PRESETS, type Currency } from "@/tournament/presets";
 import { paidPlaces, payouts, SPEEDS, type Speed } from "@/tournament/structure";
+import { AccountPanel } from "./AccountPanel";
+import { CloudSaveList } from "./CloudSaveList";
 
 function Choice<T extends string | number | boolean>({
   label,
@@ -85,8 +87,20 @@ function Differences() {
   );
 }
 
-export function Setup({ saved, onStart, onResume }: { saved: Session | null; onStart: (s: Settings) => void; onResume: () => void }) {
+export function Setup({ saved, onStart, onResume, onLoadSave }: { saved: Session | null; onStart: (s: Settings) => void; onResume: () => void; onLoadSave: (s: Session) => void }) {
   const [s, setS] = useState<Settings>({ ...DEFAULT_SETTINGS, ...saved?.settings });
+  const [importError, setImportError] = useState("");
+  const saveInput = useRef<HTMLInputElement>(null);
+  const importSave = async (file?: File) => {
+    if (!file) return;
+    try {
+      const restored = parseSessionSave(await file.text());
+      setImportError("");
+      onLoadSave(restored);
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "Couldn't read that save file.");
+    }
+  };
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((x) => ({ ...x, [k]: v }));
   const resumable = saved && saved.hand && !(saved.tournament?.finished);
   const t = s.mode === "tournament";
@@ -102,6 +116,9 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
         coach reviews your decisions.
       </p>
 
+      <AccountPanel />
+      <CloudSaveList onLoadSave={onLoadSave} />
+
       {resumable && (
         <button className="resume" onClick={onResume}>
           Resume:{" "}
@@ -110,6 +127,25 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
             : `${saved.settings.players}-handed cash, hand ${saved.hand!.config.handNumber}`}
         </button>
       )}
+
+      <div className="save-game-tools">
+        <button type="button" className="small ghost" onClick={() => saveInput.current?.click()}>
+          Load saved game
+        </button>
+        <input
+          ref={saveInput}
+          type="file"
+          accept="application/json,.json"
+          className="visually-hidden"
+          aria-label="Choose a MEMPoker save file"
+          onChange={(event) => {
+            void importSave(event.target.files?.[0]);
+            event.target.value = "";
+          }}
+        />
+        {importError && <p className="save-error" role="alert">{importError}</p>}
+        <p className="muted tiny">Load a MEMPoker save file to continue exactly where you left off.</p>
+      </div>
 
       <div className="mode-tabs">
         <button className={`mode ${!t ? "on" : ""}`} onClick={() => set("mode", "cash")}>

@@ -243,6 +243,9 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .feed { list-style: none; padding: 0; margin: 6px 0; font-size: 0.8rem; line-height: 1.5; }
 .feed li.bubble, .feed li.final { color: var(--gold); font-weight: 600; }
 .feed li.level { color: #9fd3ff; }
+.feed li.info { color: #c7d8cf; }
+.feed li.move { color: #a9d5e8; }
+.feed li.chip-leader { color: #f0cb73; font-weight: 650; }
 .feed li.move { color: var(--muted); }
 .standings { font-size: 0.82rem; padding-left: 22px; margin: 6px 0; }
 .standings li.me, .final-results li.me { color: var(--gold); font-weight: 700; }
@@ -533,6 +536,13 @@ summary { cursor: pointer; font-size: 0.9rem; }
 }
 .tbar-compact > span { flex: 0 0 auto; }
 .tbar-compact .tbar-name { font-size: .76rem; flex: 0 1 auto; }
+.tbar-compact .tbar-table { color: #d9f0e3; padding: 2px 7px; border: 1px solid rgba(119,190,151,.28); border-radius: 6px; background: rgba(31,107,69,.16); }
+.tbar-compact .tbar-table b { color: #9fe0b8; }
+.tbar-compact .tbar-break-clock { color: #c7d8cf; font-size: .78rem; }
+.tbar-compact .tbar-leader { color: #f0cb73; font-size: .78rem; font-weight: 650; }
+.tbar-compact .tbar-latest { flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c7d8cf; border-top: 1px solid rgba(255,255,255,.07); padding-top: 3px; }
+.tbar-compact .tbar-latest.bubble, .tbar-compact .tbar-latest.final { color: #f0cb73; font-weight: 650; }
+.tbar-compact .tbar-latest.move { color: #a9d5e8; }
 .tbar-compact .zone { font-size: .72rem; line-height: 1.5; }
 .tbar-next { color: var(--muted); }
 .tbar-alert { color: #ffd18a; font-weight: 700; font-size: .72rem; }
@@ -1085,6 +1095,8 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 .table-news button.ghost { background: transparent; border: 0; color: var(--muted); padding: 0 4px; }
 @keyframes news-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .tbar-day { color: #e8c15a; }
+.scheduled-break { border-color: rgba(125,190,220,.38); }
+.scheduled-break .day-end-bag { filter: saturate(.8); }
 .day-end { display: grid; gap: 8px; justify-items: center; text-align: center; max-width: 560px; margin: 4px auto; padding: 16px 18px; border-radius: 14px; background: linear-gradient(180deg, rgba(232,193,90,.12), rgba(0,0,0,.25)); border: 1px solid rgba(232,193,90,.4); animation: news-in .5s ease-out both; }
 .day-end h3 { margin: 0; font-size: 1.3rem; color: var(--gold); }
 .day-end p { margin: 0; }
@@ -1153,16 +1165,24 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 }
 .game-tab-panel.play-panel .presets > button.preset > .preset-key {
   position: absolute;
-  top: 2px;
-  left: 3px;
-  min-width: .95rem;
-  height: .95rem;
+  top: 4px;
+  right: 5px;
+  left: auto;
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  min-width: 1rem;
+  max-width: 1rem;
+  height: 1rem;
   margin: 0;
-  padding: 0 .1rem;
+  padding: 0;
   font-size: .58rem;
+  line-height: 1;
 }
 .game-tab-panel.play-panel .presets > button.preset > span {
+  display: block;
   min-width: 0;
+  padding-top: 10px;
   white-space: nowrap;
 }
 
@@ -1206,8 +1226,797 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
    be the only scroll container. This avoids a second document scrollbar
    without allowing the play controls to flow below the viewport. */
 @media (min-width: 701px) {
-  html, body {
+  /* Lock document scrolling only while the full-screen game workspace is
+     mounted. The setup screen is a normal document and must remain scrollable. */
+  html:has(.game-shell),
+  body:has(.game-shell) {
     height: 100%;
     overflow: hidden;
   }
 }
+
+
+/* ---------- Phase 1: compact section menu and full-screen game shell ---------- */
+.game-shell {
+  width: min(100%, 1600px);
+  max-width: 1600px;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 8px clamp(12px, 2vw, 26px) max(8px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.game-shell > .top {
+  position: relative;
+  z-index: 20;
+  flex: 0 0 auto;
+  min-height: 46px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 0 7px;
+  border-bottom: 1px solid rgba(255,255,255,.1);
+}
+.game-shell > .top h1 {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.game-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+.game-session-summary {
+  text-align: right;
+  font-size: .78rem;
+  white-space: nowrap;
+}
+.section-menu-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+.section-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border-color: rgba(255,255,255,.2);
+  color: var(--ink);
+  background: rgba(255,255,255,.045);
+}
+.section-menu-trigger > span:first-child {
+  font-size: 1rem;
+  line-height: 1;
+}
+.section-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  gap: 3px;
+  width: min(260px, calc(100vw - 24px));
+  padding: 6px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 12px;
+  background: #10271d;
+  box-shadow: 0 14px 36px rgba(0,0,0,.48);
+}
+.section-menu button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+.section-menu button > span {
+  font-size: .86rem;
+}
+.section-menu button small {
+  color: var(--muted);
+  font-size: .7rem;
+  font-weight: 400;
+}
+.section-menu button.active {
+  border-color: rgba(232,193,90,.42);
+  background: rgba(232,193,90,.12);
+}
+.section-menu button.active small {
+  color: #e9dcb4;
+}
+.game-shell > .game-tab-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 0 10px;
+}
+.game-shell > .game-tab-panel.play-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding-bottom: 6px;
+}
+.game-shell > .game-tab-panel.play-panel > .table {
+  flex: 1 1 auto;
+  min-height: 250px;
+  max-height: none;
+}
+.game-shell > .game-tab-panel.play-panel > .controls {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+@media (min-width: 900px) {
+  .game-shell > .game-tab-panel.play-panel > .table {
+    width: min(100%, 1120px);
+    min-height: 320px;
+  }
+}
+@media (max-width: 700px) {
+  .game-shell {
+    padding: 6px 10px max(8px, env(safe-area-inset-bottom));
+  }
+  .game-shell > .top {
+    min-height: 42px;
+    gap: 8px;
+  }
+  .game-shell > .top h1 {
+    font-size: 1.05rem;
+  }
+  .game-header-actions {
+    gap: 7px;
+  }
+  .game-session-summary {
+    font-size: .68rem;
+  }
+  .section-menu-trigger {
+    min-height: 34px;
+    padding: 6px 9px;
+  }
+  .game-shell > .game-tab-panel {
+    padding-top: 8px;
+  }
+  .game-shell > .game-tab-panel.play-panel > .table {
+    min-height: 250px;
+  }
+}
+@media (max-width: 390px) {
+  .game-session-summary {
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .section-menu-trigger {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+}
+
+
+/* ---------- Phase 2: desktop table + live coach workspace ---------- */
+.play-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 12px;
+}
+.play-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.play-coach-panel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(255,255,255,.055), rgba(255,255,255,.018));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.play-coach-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255,255,255,.1);
+}
+.play-coach-heading > span { font-size: 1.35rem; }
+.play-coach-heading h2 { margin: 0; font-size: 1rem; }
+.play-coach-heading p { margin: 2px 0 0; }
+.play-coach-panel .hand-helper {
+  margin: 0;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.play-coach-panel .hand-helper .hh-head {
+  position: static;
+  padding: 0 0 8px;
+  background: transparent;
+}
+.play-coach-panel .helper-toggle { flex-wrap: wrap; }
+.play-coach-review { min-width: 0; }
+.play-coach-review .coach-summary { margin-top: 0; line-height: 1.5; }
+.play-coach-waiting { font-size: .9rem; line-height: 1.55; }
+.play-coach-waiting p { margin: 0 0 10px; }
+.play-coach-panel .coach-card { margin: 8px 0 0; }
+@media (min-width: 1100px) {
+  .game-shell > .game-tab-panel.play-panel {
+    overflow: hidden;
+  }
+  .game-shell > .game-tab-panel.play-panel > .play-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 2.05fr) minmax(290px, .95fr);
+    align-items: stretch;
+    gap: 16px;
+  }
+  .play-main {
+    min-height: 0;
+    overflow: visible;
+    padding-right: 0;
+  }
+  .play-main > .table {
+    width: 100%;
+    height: clamp(300px, 44dvh, 470px);
+    min-height: 300px;
+    max-height: none;
+    flex: 0 0 auto;
+    margin: 4px auto 8px;
+  }
+  .play-main > .table.tall {
+    height: clamp(320px, 47dvh, 500px);
+    min-height: 320px;
+  }
+  /* Let the coach copy flow naturally instead of creating a second
+     scrollbar inside the right-hand panel. */
+  .game-tab-panel.play-panel .play-coach-panel .hand-helper {
+    max-height: none;
+    overflow: visible;
+  }
+  .play-main > .controls {
+    flex: 0 0 auto;
+    margin-top: 0;
+  }
+  .play-coach-panel {
+    min-height: 0;
+    max-height: 100%;
+  }
+}
+@media (min-width: 701px) and (max-width: 1099px) {
+  .play-workspace { overflow-y: auto; }
+  .play-coach-panel { margin-top: 12px; }
+}
+@media (max-width: 700px) {
+  .play-workspace { gap: 8px; }
+  .play-coach-panel {
+    order: 2;
+    padding: 10px;
+    gap: 8px;
+  }
+  .play-coach-heading { padding-bottom: 7px; }
+  .play-coach-panel .hand-helper { max-height: min(30vh, 300px); overflow-y: auto; }
+}
+
+.mobile-hand-helper { display: none; }
+@media (max-width: 700px) {
+  .mobile-hand-helper { display: block; }
+  .play-coach-panel { display: none; }
+}
+
+
+/* ---------- Phase 3: phone-first play layout and touch ergonomics ---------- */
+@media (max-width: 700px) {
+  .game-shell {
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .game-shell > .game-tab-panel.play-panel {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-bottom: 12px;
+    scrollbar-gutter: stable;
+  }
+
+  .play-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-height: 0;
+  }
+
+  .play-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-height: 0;
+  }
+
+  .play-main > .table {
+    flex: 0 0 auto;
+    width: 100%;
+    height: clamp(238px, 36dvh, 300px);
+    min-height: 238px;
+    max-height: none;
+    margin: 0 auto 4px;
+  }
+
+  .play-main > .table.tall {
+    height: clamp(250px, 38dvh, 315px);
+    min-height: 250px;
+  }
+
+  .mobile-hand-helper {
+    display: block;
+    min-width: 0;
+    margin: 0 0 5px;
+  }
+
+  .mobile-hand-helper .hand-helper {
+    max-height: min(19dvh, 142px);
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 7px 9px;
+    gap: 5px;
+    font-size: .82rem;
+    line-height: 1.35;
+  }
+
+  .mobile-hand-helper .hand-helper .hh-head {
+    position: sticky;
+    top: -7px;
+    z-index: 2;
+    padding: 5px 0 4px;
+    background: #11251c;
+  }
+
+  .mobile-hand-helper .helper-toggle {
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+
+  .mobile-hand-helper .helper-toggle button {
+    min-height: 34px;
+    padding: 5px 7px;
+    font-size: .72rem;
+  }
+
+  .mobile-coach-review {
+    max-height: min(19dvh, 142px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 7px 9px;
+    border: 1px solid rgba(232,193,90,.25);
+    border-radius: 9px;
+    background: rgba(232,193,90,.06);
+    font-size: .82rem;
+    line-height: 1.35;
+  }
+
+  .mobile-coach-review .coach-summary {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: .82rem;
+    line-height: 1.4;
+  }
+
+  .mobile-coach-review .coach-card {
+    margin: 6px 0 0;
+  }
+
+  .mobile-coach-waiting {
+    margin: 0 0 5px;
+    padding: 7px 9px;
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 9px;
+    background: rgba(255,255,255,.035);
+    font-size: .78rem;
+    line-height: 1.35;
+    text-align: left;
+  }
+
+  .play-main > .controls {
+    flex: 0 0 auto;
+    min-height: 0;
+    margin-top: 3px;
+    padding-bottom: 2px;
+    overflow: visible;
+  }
+
+  .game-tab-panel.play-panel .controls-inner {
+    gap: 6px;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row:not(.presets) {
+    gap: 6px;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row:not(.presets) > button {
+    min-height: 46px;
+    padding: 10px 7px;
+    font-size: .9rem;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row.presets {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row.presets > button.preset {
+    min-height: 44px;
+    padding: 7px 2px 4px;
+    font-size: .72rem;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row.presets > button.preset small {
+    font-size: .62rem;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > input[type="range"] {
+    min-height: 30px;
+    margin: 0;
+    touch-action: pan-y;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .hint {
+    margin-top: 0;
+    font-size: .72rem;
+    line-height: 1.35;
+  }
+
+  /* The compact review above the controls is the mobile review; don't repeat
+     the full desktop result review beneath the action buttons. */
+  .game-tab-panel.play-panel .desktop-result-review {
+    display: none;
+  }
+
+  .game-tab-panel.play-panel .controls .coach-summary {
+    display: none;
+  }
+
+  .game-tab-panel.play-panel .controls .row > button,
+  .game-shell button {
+    touch-action: manipulation;
+  }
+
+  .game-shell button:focus-visible,
+  .game-shell input:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+}
+
+/* Mobile uses touch controls; keep desktop shortcut hints out of the way. */
+@media (max-width: 700px), (pointer: coarse) {
+  .action-key {
+    display: none;
+  }
+}
+
+/* Short landscape viewports need a flatter table, not a scaled-down desktop page. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .game-shell {
+    padding-top: max(4px, env(safe-area-inset-top));
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+
+  .game-shell > .top {
+    min-height: 34px;
+    padding-bottom: 3px;
+  }
+
+  .game-shell > .top h1 {
+    font-size: .95rem;
+  }
+
+  .game-shell > .game-tab-panel.play-panel {
+    overflow-y: auto;
+    padding-top: 5px;
+  }
+
+  .play-workspace {
+    gap: 3px;
+  }
+
+  .play-main > .table,
+  .play-main > .table.tall {
+    height: clamp(190px, 43svh, 235px);
+    min-height: 190px;
+    margin-bottom: 2px;
+  }
+
+  .mobile-hand-helper {
+    display: block;
+    margin-bottom: 2px;
+  }
+
+  .mobile-hand-helper .hand-helper,
+  .mobile-coach-review {
+    max-height: 16svh;
+    padding-block: 4px;
+    font-size: .74rem;
+  }
+
+  .play-coach-panel {
+    display: none;
+  }
+
+  .play-main > .controls {
+    margin-top: 1px;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row:not(.presets) > button {
+    min-height: 40px;
+    padding-block: 6px;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row.presets > button.preset {
+    min-height: 36px;
+  }
+}
+
+
+/* Final-table and winner presentation */
+.tbar-compact .tbar-final-table,
+.tbar-compact .tbar-heads-up,
+.tbar-compact .tbar-champion {
+  font-weight: 750;
+  letter-spacing: .01em;
+}
+.tbar-compact .tbar-final-table { color: #f0cb73; }
+.tbar-compact .tbar-heads-up { color: #e8c7ff; }
+.tbar-compact .tbar-champion { color: #a9e4bd; }
+.payout-ladder tr:first-child td { color: var(--gold); font-weight: 750; }
+.tresult-champion {
+  border: 1px solid rgba(226, 190, 91, .55);
+  background: linear-gradient(145deg, rgba(116, 83, 25, .18), rgba(20, 34, 27, .96) 62%);
+}
+.tournament-ceremony {
+  text-align: center;
+  padding: 18px 12px 14px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid rgba(226, 190, 91, .28);
+}
+.ceremony-trophy { font-size: clamp(2.8rem, 8vw, 5rem); line-height: 1.1; filter: drop-shadow(0 5px 12px rgba(226,190,91,.22)); }
+.ceremony-kicker { color: #e7c66f; font-size: .72rem; font-weight: 850; letter-spacing: .18em; margin: 8px 0 4px; }
+.ceremony-subtitle { color: var(--muted); font-size: .9rem; }
+.tournament-ceremony .big { margin: 5px 0; }
+.tresult .final-results { margin-top: 14px; }
+.tresult .final-results ol { columns: 2; column-gap: 24px; padding-left: 25px; }
+.tresult .final-results li { break-inside: avoid; padding: 3px 0; }
+.tresult .final-results li:first-child { color: #e7c66f; font-weight: 800; }
+@media (max-width: 600px) {
+  .tresult .final-results ol { columns: 1; }
+  .tournament-ceremony { padding: 10px 6px; }
+}
+
+
+/* Larger, instantly recognisable card faces */
+.card.face {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.card-rank {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  z-index: 1;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.04em;
+}
+.card-suit {
+  display: block;
+  line-height: 1;
+  font-family: "Segoe UI Symbol", "Apple Symbols", system-ui, sans-serif;
+  transform: translateY(2px);
+}
+.card-rank {
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 900;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -.055em;
+  color: inherit;
+  text-shadow: 0 0 .01px currentColor;
+}
+.card.lg .card-rank { top: 4px; left: 5px; font-size: .98rem; }
+.card.md .card-rank { top: 3px; left: 4px; font-size: .84rem; }
+.card.sm .card-rank { top: 2px; left: 3px; font-size: .62rem; }
+.card.lg .card-suit { font-size: 2rem; }
+.card.md .card-suit { font-size: 1.65rem; }
+.card.sm .card-suit { font-size: 1.05rem; }
+.card.face.suit-c .card-suit { transform: translateY(1px) scale(1.04); }
+.card.face.suit-s .card-suit { transform: translateY(1px) scale(1.12); }
+.card.face.suit-d .card-suit,
+.card.face.suit-h .card-suit { transform: translateY(1px) scale(1.08); }
+
+
+/* ---------- Broadcast-style all-in showdown ---------- */
+.showdown-banner {
+  position: relative;
+  z-index: 5;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: min(92%, 360px);
+  margin: -54px auto 8px;
+  padding: 9px 16px 10px;
+  border: 1px solid rgba(232,193,90,.72);
+  border-radius: 12px;
+  background: linear-gradient(110deg, rgba(25,20,12,.97), rgba(73,48,13,.96), rgba(25,20,12,.97));
+  box-shadow: 0 8px 28px rgba(0,0,0,.42), 0 0 22px rgba(232,193,90,.18);
+  text-align: center;
+  animation: showdown-enter .45s cubic-bezier(.2,.8,.2,1) both;
+  pointer-events: none;
+}
+.showdown-kicker {
+  color: #f2d98e;
+  font-size: .58rem;
+  font-weight: 850;
+  letter-spacing: .2em;
+}
+.showdown-banner strong {
+  color: #fff4cf;
+  font-size: clamp(1.2rem, 5vw, 1.8rem);
+  line-height: 1.05;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 14px rgba(232,193,90,.38);
+}
+.showdown-sub { color: #e5d8b5; font-size: .72rem; }
+.showdown-banner.players strong { font-size: 1.15rem; letter-spacing: .02em; }
+.showdown-banner.board { border-color: rgba(159,211,255,.62); background: linear-gradient(110deg, rgba(10,24,34,.97), rgba(18,59,82,.96), rgba(10,24,34,.97)); }
+.showdown-banner.board .showdown-kicker { color: #a9d9f2; }
+.showdown-banner.board strong { color: #e2f5ff; text-shadow: 0 2px 14px rgba(100,190,240,.35); }
+@keyframes showdown-enter {
+  from { opacity: 0; transform: translateY(9px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (max-width: 520px) {
+  .showdown-banner { margin-top: -48px; padding: 7px 12px; }
+  .showdown-sub { font-size: .66rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .showdown-banner { animation: none; }
+}
+
+.showdown-skip {
+  pointer-events: auto;
+  margin-top: 3px;
+  padding: 3px 9px;
+  border: 1px solid rgba(255,255,255,.22);
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+  color: #e9e1cd;
+  font-size: .64rem;
+  font-weight: 650;
+}
+.showdown-skip:hover { background: rgba(255,255,255,.16); }
+
+
+/* Cards fly in from the centre of the felt during a staged showdown. */
+.card.card-dealing {
+  transform-origin: 50% 50%;
+  animation: card-deal-in .48s cubic-bezier(.18,.78,.24,1) both;
+  will-change: transform, opacity;
+}
+@keyframes card-deal-in {
+  0% {
+    opacity: 0;
+    transform: translate(var(--deal-x, 0), 34px) scale(.58) rotate(-13deg);
+    filter: brightness(1.35);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(0, -3px) scale(1.045) rotate(1deg);
+    filter: brightness(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0);
+    filter: brightness(1);
+  }
+}
+.board .card.card-dealing { --deal-x: 0px; }
+.pcards .card.card-dealing { --deal-x: -28px; }
+@media (prefers-reduced-motion: reduce) {
+  .card.card-dealing { animation: none; will-change: auto; }
+}
+
+
+/* The final beat of a televised all-in: make the outcome unmistakable. */
+.showdown-banner.result {
+  width: min(94%, 440px);
+  padding: 13px 18px 15px;
+  border-width: 2px;
+  border-color: rgba(155,220,170,.8);
+  background: linear-gradient(115deg, rgba(10,35,23,.98), rgba(22,91,51,.97), rgba(10,35,23,.98));
+  box-shadow: 0 10px 34px rgba(0,0,0,.48), 0 0 30px rgba(100,220,140,.2);
+  animation: showdown-result .65s cubic-bezier(.16,.84,.25,1) both;
+}
+.showdown-banner.result strong {
+  color: #e5ffe9;
+  font-size: clamp(1.35rem, 5.4vw, 2rem);
+  letter-spacing: .035em;
+}
+.showdown-banner.result .showdown-kicker { color: #b8efc4; }
+.showdown-banner.result .showdown-sub { color: #d5f0dc; }
+.showdown-banner.result.elimination {
+  border-color: rgba(238,139,116,.85);
+  background: linear-gradient(115deg, rgba(43,15,14,.98), rgba(111,35,26,.97), rgba(43,15,14,.98));
+  box-shadow: 0 10px 34px rgba(0,0,0,.48), 0 0 30px rgba(235,95,70,.2);
+}
+.showdown-banner.result.elimination strong { color: #ffe4dc; }
+.showdown-banner.result.elimination .showdown-kicker,
+.showdown-banner.result.elimination .showdown-sub { color: #ffd0c5; }
+@keyframes showdown-result {
+  0% { opacity: 0; transform: translateY(12px) scale(.9); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.025); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .showdown-banner.result { animation: none; }
+}
+
+
+/* ---------- Portable game saves ---------- */
+.save-game-tools { margin: 8px 0 14px; padding: 10px; border: 1px solid rgba(159,181,168,.2); border-radius: 10px; }
+.save-game-tools p { margin: 5px 0 0; }
+.save-error { color: var(--bad); font-size: .82rem; margin: 6px 0 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.save-game-button { white-space: nowrap; }
+
+
+/* ---------- Accounts and cloud saves ---------- */
+.account-panel, .cloud-saves { margin: 14px 0; padding: 12px; border: 1px solid rgba(159,181,168,.24); border-radius: 10px; background: rgba(255,255,255,.035); }
+.account-panel h2, .cloud-saves h2 { margin: 0 0 4px; font-size: .95rem; }
+.account-panel-head, .account-signed, .cloud-save-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.account-panel-head p, .account-signed p { margin: 3px 0 0; }
+.account-signed-in { color: var(--good); font-size: .75rem; font-weight: 700; }
+.account-mode { display: flex; gap: 6px; margin: 10px 0; }
+.account-mode button { flex: 1; padding: 8px; background: #1b3a2e; border: 1px solid #2f5a48; font-size: .84rem; }
+.account-mode button.on { background: var(--gold); color: #1a1a1a; }
+.account-form { display: grid; gap: 8px; }
+.account-form label { display: grid; gap: 4px; color: var(--muted); font-size: .8rem; }
+.account-form input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #2f5a48; background: #0f2a20; color: var(--ink); font: inherit; }
+.account-form button { padding: 10px; background: #2b6cb0; }
+.account-message, .cloud-save-message { margin: 8px 0 0; font-size: .78rem; color: var(--gold); }
+.cloud-save-list { display: grid; gap: 7px; margin-top: 8px; }
+.cloud-save-row { padding: 7px 0; border-top: 1px solid rgba(255,255,255,.08); }
+.cloud-save-resume { display: grid; gap: 2px; text-align: left; padding: 4px 0; background: transparent; flex: 1; }
+.cloud-save-resume span { font-weight: 400; }
+.cloud-save-action { display: inline-flex; align-items: center; gap: 6px; }
+.cloud-save-button { background: #286a4c !important; }
+.cloud-save-message { max-width: 130px; }
+
+.account-forgot { padding: 5px 0; background: transparent; color: var(--muted); font-size: .78rem; text-decoration: underline; }

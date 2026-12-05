@@ -1,5 +1,6 @@
 import Game from "@/components/Game";
+import { AuthProvider } from "@/components/AuthProvider";
 
 export default function Home() {
-  return <Game />;
+  return <AuthProvider><Game /></AuthProvider>;
 }

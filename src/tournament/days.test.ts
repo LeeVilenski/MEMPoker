@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeRound, createTournament, dayOf, heroAlive, levelsLeftToday, levelsPerDayFor, startNextDay } from "./field";
+import { completeRound, createTournament, dayOf, heroAlive, levelsLeftToday, levelsPerDayFor, startNextDay, startScheduledBreak, results, simulateToEnd } from "./field";
 import { tableChangesFor } from "@/game/session";
 import { startHand } from "@/engine/game";
 
@@ -15,6 +15,7 @@ describe("multi-day events", () => {
     let t = createTournament({ ...base, seed: "days" });
     expect(dayOf(t)).toBe(1);
     expect(levelsLeftToday(t)).toBe(2);
+    expect(t.tables.map((table) => table.number)).toEqual(Array.from({ length: t.tables.length }, (_, i) => i + 1));
     while (!t.dayBreak && heroAlive(t)) t = completeRound(t, null);
     expect(heroAlive(t)).toBe(true);
     expect(t.round).toBe(6);
@@ -28,6 +29,7 @@ describe("multi-day events", () => {
     // Fresh draw: new tables, everyone still in seated exactly once, tables even.
     const oldIds = new Set(t.tables.map((x) => x.id));
     expect(next.tables.every((x) => !oldIds.has(x.id))).toBe(true);
+    expect(next.tables.map((table) => table.number)).toEqual(Array.from({ length: next.tables.length }, (_, i) => i + 1));
     const seated = next.tables.flatMap((x) => x.seats.filter(Boolean));
     expect(seated.length).toBe(next.remaining);
     expect(new Set(seated).size).toBe(next.remaining);
@@ -43,6 +45,49 @@ describe("multi-day events", () => {
     for (let i = 0; i < 8; i++) t = completeRound(t, null);
     expect(t.dayBreak).toBeUndefined();
     expect(levelsLeftToday(t)).toBeUndefined();
+  });
+});
+
+describe("field atmosphere milestones", () => {
+  it("produces a complete ordered finishing list and a single champion", () => {
+    const start = createTournament({ ...base, field: 12, tableSize: 6, levelsPerDay: undefined, seed: "ceremony-results" });
+    const finished = simulateToEnd(start);
+    const final = results(finished);
+    expect(finished.finished).toBe(true);
+    expect(final).toHaveLength(12);
+    expect(final.map((entrant) => entrant.place)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+    expect(final.filter((entrant) => entrant.place === 1)).toHaveLength(1);
+    expect(final[0].prize).toBe(finished.prizes[0]);
+  });
+
+  it("announces the final table when a smaller event reaches one table", () => {
+    let t = createTournament({ ...base, field: 12, tableSize: 9, levelsPerDay: undefined, seed: "final-table-milestone" });
+    for (let i = 0; i < 100 && t.remaining > 9 && !t.finished; i++) t = completeRound(t, null);
+    expect(t.remaining).toBeLessThanOrEqual(9);
+    expect(t.feed.some((item) => item.text.startsWith("The final table!"))).toBe(true);
+  });
+});
+
+describe("scheduled tournament breaks and chip colour-ups", () => {
+  it("pauses after the configured number of levels and resumes at the next level", () => {
+    const config = { ...base, levelsPerDay: undefined, breakEveryLevels: 2, breakDurationMinutes: 15, seed: "scheduled-break" };
+    let t = createTournament(config);
+    for (let i = 0; i < 6; i++) t = completeRound(t, null);
+    expect(t.scheduledBreak).toEqual({ afterLevel: 2, durationMinutes: 15 });
+    expect(t.levelIndex).toBe(2);
+    expect(t.feed.at(-1)?.text).toContain("Scheduled 15-minute break");
+    const resumed = startScheduledBreak(t);
+    expect(resumed.scheduledBreak).toBeUndefined();
+    expect(resumed.feed.at(-1)?.text).toContain("Play resumes after the 15-minute break");
+    expect(startScheduledBreak(resumed)).toBe(resumed);
+  });
+
+  it("announces chip colour-ups once when blind levels cross denomination thresholds without changing chip totals", () => {
+    let t = createTournament({ ...base, levelsPerDay: undefined, seed: "colour-up" });
+    for (let i = 0; i < 21; i++) t = completeRound(t, null);
+    const colourUps = t.feed.filter((item) => item.text.startsWith("Chip colour-up:"));
+    expect(colourUps).toHaveLength(1);
+    expect(colourUps[0].text).toContain("100 chips");
   });
 });
 

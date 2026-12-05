@@ -18,6 +18,7 @@ import {
   heroTable,
   levelsPerDayFor,
   startNextDay as nextDayOf,
+  startScheduledBreak as resumeBreakOf,
   tableHandConfig,
   type TournamentState,
 } from "@/tournament/field";
@@ -208,6 +209,8 @@ export function createTournamentSession(settings: Settings): Session {
     handsPerLevel: settings.handsPerLevel || undefined,
     // Real events run over several days; custom tournaments are played in one sitting.
     levelsPerDay: settings.eventName && settings.handsPerLevel ? levelsPerDayFor(settings.handsPerLevel) : undefined,
+    breakEveryLevels: settings.eventName ? 2 : undefined,
+    breakDurationMinutes: 15,
   });
   const table = heroTable(t);
   const match = createMatch({
@@ -246,7 +249,7 @@ export function tournamentSeats(t: TournamentState): SeatInfo[] {
 
 function dealTournamentHand(s: Session): Session {
   // At the end of a day nobody deals until you come back tomorrow (startNextDay).
-  if (!s.tournament || s.roundPending || !heroAlive(s.tournament) || s.tournament.finished || s.tournament.dayBreak) return s;
+  if (!s.tournament || s.roundPending || !heroAlive(s.tournament) || s.tournament.finished || s.tournament.dayBreak || s.tournament.scheduledBreak) return s;
   const t = structuredClone(s.tournament);
   const table = heroTable(t);
   const handNumber = s.match.handNumber + 1;
@@ -268,6 +271,11 @@ function dealTournamentHand(s: Session): Session {
 }
 
 /** Come back for the next day of a multi-day event and deal its first hand. */
+export function resumeScheduledBreak(s: Session): Session {
+  if (!s.tournament?.scheduledBreak) return s;
+  return dealTournamentHand({ ...s, tournament: resumeBreakOf(s.tournament) });
+}
+
 export function startNextDay(s: Session): Session {
   if (!s.tournament?.dayBreak) return s;
   const day = s.tournament.dayBreak.day + 1;
@@ -339,6 +347,47 @@ export function loadSession(): Session | null {
   } catch {
     return null;
   }
+}
+
+/** A portable, complete save file. Unlike the browser autosave, this can be kept and restored later or on another device. */
+export interface SessionSaveFile {
+  app: "MEMPoker";
+  saveVersion: 1;
+  savedAt: string;
+  session: Session;
+}
+
+export function serializeSessionSave(session: Session): string {
+  const save: SessionSaveFile = {
+    app: "MEMPoker",
+    saveVersion: 1,
+    savedAt: new Date().toISOString(),
+    session,
+  };
+  return JSON.stringify(save, null, 2);
+}
+
+/** Parse and minimally validate a portable save before allowing it to replace the current game. */
+export function parseSessionSave(raw: string): Session {
+  const parsed = JSON.parse(raw) as Partial<SessionSaveFile>;
+  if (parsed.app !== "MEMPoker" || parsed.saveVersion !== 1 || !parsed.session) {
+    throw new Error("This isn't a recognised MEMPoker save file.");
+  }
+  const s = parsed.session;
+  if (
+    s.version !== 2 ||
+    !s.settings ||
+    !s.match ||
+    !Array.isArray(s.match.hands) ||
+    !Array.isArray(s.match.seats) ||
+    !s.hand ||
+    !s.hand.config ||
+    !Array.isArray(s.hand.players) ||
+    !Array.isArray(s.hand.log)
+  ) {
+    throw new Error("The save file is incomplete or uses an unsupported game version.");
+  }
+  return { ...s, settings: { ...DEFAULT_SETTINGS, ...s.settings } } as Session;
 }
 
 export interface HelpGroup {
