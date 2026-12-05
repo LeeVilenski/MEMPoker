@@ -81,7 +81,7 @@ export default function Game() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [showdownPresentation, setShowdownPresentation] = useState<{
     handNumber: number;
-    phase: "announcement" | "players" | "board";
+    phase: "announcement" | "players" | "board" | "result";
     revealedCards: Record<string, number>;
     revealIndex: number;
     boardCount: number;
@@ -131,12 +131,14 @@ export default function Game() {
           return { ...state, phase: "board" };
         }
         if (state.boardCount < currentHand.board.length) return { ...state, boardCount: state.boardCount + 1 };
+        if (state.phase === "board") return { ...state, phase: "result" };
         return null;
       });
     };
     if (showdownPresentation.phase === "announcement") delay = 1500;
     else if (showdownPresentation.phase === "players") delay = 700;
-    else delay = 750;
+    else if (showdownPresentation.phase === "board") delay = 750;
+    else delay = 2800;
     const timer = window.setTimeout(advance, delay);
     return () => window.clearTimeout(timer);
   }, [showdownPresentation, currentHand]);
@@ -342,25 +344,17 @@ export default function Game() {
                 simple={simple}
               />
               {activeShowdown && (
-                <div className={`showdown-banner ${activeShowdown.phase}`} role="status" aria-live="polite">
+                <div className={`showdown-banner ${activeShowdown.phase} ${activeShowdown.phase === "result" && t && !heroAlive(t) ? "elimination" : ""}`} role="status" aria-live="polite">
                   <span className="showdown-kicker">
-                    {activeShowdown.phase === "announcement" ? "THE MOMENT OF TRUTH" : activeShowdown.phase === "players" ? "SHOWDOWN" : "THE BOARD"}
+                    {activeShowdown.phase === "announcement" ? "THE MOMENT OF TRUTH" : activeShowdown.phase === "players" ? "SHOWDOWN" : activeShowdown.phase === "board" ? "THE BOARD" : t && !heroAlive(t) ? "TOURNAMENT ELIMINATION" : "HAND RESULT"}
                   </span>
                   <strong>
-                    {activeShowdown.phase === "announcement"
-                      ? "ALL IN"
-                      : activeShowdown.phase === "players"
-                        ? lastRevealedPlayer?.description ?? "Revealing the hands"
-                        : activeShowdown.boardCount < 3 ? "The flop" : activeShowdown.boardCount === 3 ? "The turn" : activeShowdown.boardCount === 4 ? "The river" : "And the winner is…"}
+                    {activeShowdown.phase === "announcement" ? "ALL IN" : activeShowdown.phase === "players" ? lastRevealedPlayer?.description ?? "Revealing the hands" : activeShowdown.phase === "board" ? activeShowdown.boardCount < 3 ? "The flop" : activeShowdown.boardCount === 3 ? "The turn" : activeShowdown.boardCount === 4 ? "The river" : "The winner is…" : t && !heroAlive(t) ? "YOU'RE ELIMINATED" : awards.length ? awards.map((a) => a.playerId === HERO_ID ? "YOU WIN" : `${nameOf(a.playerId)} WINS`).join(" · ") : "SHOWDOWN COMPLETE"}
                   </strong>
                   <span className="showdown-sub">
-                    {activeShowdown.phase === "announcement"
-                      ? "No more decisions. The cards will decide it."
-                      : activeShowdown.phase === "players"
-                        ? lastRevealedPlayer?.playerId === HERO_ID ? "Your hand" : lastRevealedPlayer?.playerId ? nameOf(lastRevealedPlayer.playerId) : "Players reveal their cards"
-                        : activeShowdown.boardCount < 5 ? "One card at a time." : "The result is in."}
+                    {activeShowdown.phase === "announcement" ? "No more decisions. The cards will decide it." : activeShowdown.phase === "players" ? lastRevealedPlayer?.playerId === HERO_ID ? "Your hand" : lastRevealedPlayer?.playerId ? nameOf(lastRevealedPlayer.playerId) : "Players reveal their cards" : activeShowdown.phase === "board" ? activeShowdown.boardCount < 5 ? "One card at a time." : "The result is in." : t && !heroAlive(t) ? `Finished ${ordinal(t.entrants[HERO_ID].place ?? t.remaining + 1)} · tournament over` : awards.map((a) => `${a.amount.toLocaleString()} to ${a.playerId === HERO_ID ? "you" : nameOf(a.playerId)}`).join(" · ")}
                   </span>
-                  <button type="button" className="showdown-skip" onClick={() => setShowdownPresentation(null)}>Skip reveal</button>
+                  {activeShowdown.phase !== "result" && <button type="button" className="showdown-skip" onClick={() => setShowdownPresentation(null)}>Skip reveal</button>}
                 </div>
               )}
 
