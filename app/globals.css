@@ -1909,3 +1909,16 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 @media (prefers-reduced-motion: reduce) {
   .showdown-banner { animation: none; }
 }
+
+.showdown-skip {
+  pointer-events: auto;
+  margin-top: 3px;
+  padding: 3px 9px;
+  border: 1px solid rgba(255,255,255,.22);
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+  color: #e9e1cd;
+  font-size: .64rem;
+  font-weight: 650;
+}
+.showdown-skip:hover { background: rgba(255,255,255,.16); }
