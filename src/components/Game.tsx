@@ -474,14 +474,6 @@ export default function Game() {
               {process.env.NEXT_PUBLIC_GITHUB_PAGES === "true" && (
                 <p className="muted tiny">Shared history pages are disabled in this static preview. Copy or download your hand history instead.</p>
               )}
-              {historyUrl && (
-                <p className="history-saved">
-                  Saved page: <a href={historyUrl} target="_blank" rel="noreferrer">{historyUrl}</a>
-                  {" · "}
-                  <button className="small ghost" onClick={() => navigator.clipboard?.writeText(new URL(historyUrl, window.location.origin).toString())}>Copy link</button>
-                </p>
-              )}
-              {historyError && <p className="flag" role="alert">{historyError}</p>}
             </section>
           )}
         </section>
