@@ -15,6 +15,7 @@ describe("multi-day events", () => {
     let t = createTournament({ ...base, seed: "days" });
     expect(dayOf(t)).toBe(1);
     expect(levelsLeftToday(t)).toBe(2);
+    expect(t.tables.map((table) => table.number)).toEqual(Array.from({ length: t.tables.length }, (_, i) => i + 1));
     while (!t.dayBreak && heroAlive(t)) t = completeRound(t, null);
     expect(heroAlive(t)).toBe(true);
     expect(t.round).toBe(6);
@@ -28,6 +29,7 @@ describe("multi-day events", () => {
     // Fresh draw: new tables, everyone still in seated exactly once, tables even.
     const oldIds = new Set(t.tables.map((x) => x.id));
     expect(next.tables.every((x) => !oldIds.has(x.id))).toBe(true);
+    expect(next.tables.map((table) => table.number)).toEqual(Array.from({ length: next.tables.length }, (_, i) => i + 1));
     const seated = next.tables.flatMap((x) => x.seats.filter(Boolean));
     expect(seated.length).toBe(next.remaining);
     expect(new Set(seated).size).toBe(next.remaining);
