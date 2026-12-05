@@ -237,19 +237,21 @@ export default function Game() {
           {t && session.tableChanges?.handNumber === hand.config.handNumber && !hand.isComplete && (
             <TableNews changes={session.tableChanges} onClose={g.dismissTableNews} />
           )}
-          <Table
-            marks={seatMarks}
-            hand={hand}
-            heroId={HERO_ID}
-            seats={seats}
-            reveal={(id) => shown.has(id)}
-            stats={g.stats}
-            showStyles={session.settings.showStyles}
-            hud={session.settings.hud}
-            simple={simple}
-          />
+          <div className="play-workspace">
+            <div className="play-main">
+              <Table
+                marks={seatMarks}
+                hand={hand}
+                heroId={HERO_ID}
+                seats={seats}
+                reveal={(id) => shown.has(id)}
+                stats={g.stats}
+                showStyles={session.settings.showStyles}
+                hud={session.settings.hud}
+                simple={simple}
+              />
 
-          <section className="controls">
+              <section className="controls">
             {ended ? (
               <div className="result">
                 <p className="big">Session ended</p>
@@ -302,7 +304,6 @@ export default function Game() {
               </div>
             ) : myTurn ? (
               <>
-                <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />
                 <Controls hand={hand} onAct={g.act} step={hand.config.smallBlind} />
               </>
             ) : (
@@ -310,7 +311,32 @@ export default function Game() {
                 {hero.folded ? "You folded. Watching the rest of the hand…" : actor ? `${actor.name} is thinking…` : ""}
               </p>
             )}
-          </section>
+              </section>
+            </div>
+
+            <aside className="play-coach-panel" aria-label="Live coaching">
+              <div className="play-coach-heading">
+                <span aria-hidden="true">🧭</span>
+                <div>
+                  <h2>Coach</h2>
+                  <p className="muted tiny">{myTurn ? "Help with your decision" : hand.isComplete ? "Review this hand" : "Live table guidance"}</p>
+                </div>
+              </div>
+              {myTurn ? (
+                <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />
+              ) : hand.isComplete && review ? (
+                <div className="play-coach-review">
+                  <p className="coach-summary">{summaryOf(review)}</p>
+                  {simple && keyOf(review)?.coaching && <CoachCard d={keyOf(review)!} showStreet compact />}
+                </div>
+              ) : (
+                <div className="play-coach-waiting">
+                  <p>{actor ? `${actor.name} is thinking. The table will return to you when the action reaches your seat.` : "The hand is in progress."}</p>
+                  <p className="muted tiny">When it is your turn, this panel will show your hand strength, the price to continue and the coach’s suggested action.</p>
+                </div>
+              )}
+            </aside>
+          </div>
         </section>
       )}
 
