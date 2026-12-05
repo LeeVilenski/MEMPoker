@@ -194,10 +194,10 @@ export function TournamentResult({
 const placeText = (n: number) => ordinal(n).replace(/^(\d+)/, (d) => Number(d).toLocaleString());
 
 /** Who left and who sat down at your table since the last hand. */
-export function TableNews({ changes, onClose }: { changes: TableChanges; onClose: () => void }) {
+export function TableNews({ changes, onClose, tableNumber, seat }: { changes: TableChanges; onClose: () => void; tableNumber?: number; seat?: number }) {
   const items: { icon: string; text: string; kind: string }[] = [];
-  if (changes.redraw) items.push({ icon: "🎟️", text: `Day ${changes.redraw}: seats are redrawn, so everyone starts at a new table. New faces, new reads.`, kind: "move" });
-  else if (changes.newTable) items.push({ icon: "🔀", text: "Your table broke up: you've been moved to a new table. New faces, new reads.", kind: "move" });
+  if (changes.redraw) items.push({ icon: "🎟️", text: `Day ${changes.redraw}: the tournament has redrawn its tables. You are now on Table ${(tableNumber ?? 1).toLocaleString()}, Seat ${seat ?? "—"}. New day, new opponents.`, kind: "move" });
+  else if (changes.newTable) items.push({ icon: "🔀", text: `Your previous table has broken up. You are now on Table ${(tableNumber ?? 1).toLocaleString()}, Seat ${seat ?? "—"}.`, kind: "move" });
   const busted = [...changes.busted].sort((a, b) => b.place - a.place);
   const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0]);
   // One line each for a couple of players; a busy table gets one line for the lot.
