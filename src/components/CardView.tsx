@@ -2,7 +2,7 @@ import { prettyCard, type Card } from "@/engine/cards";
 
 const SUIT_SYMBOL: Record<Card[1], string> = { c: "♣", d: "♦", h: "♥", s: "♠" };
 
-export function CardView({ card, hidden, size = "md" }: { card?: Card; hidden?: boolean; size?: "sm" | "md" | "lg" }) {
+export function CardView({ card, hidden, size = "md", animateDeal = false }: { card?: Card; hidden?: boolean; size?: "sm" | "md" | "lg"; animateDeal?: boolean }) {
   if (hidden || !card) return <span className={`card back ${size}`} aria-label="face-down card" />;
   const suit = card[1];
   const red = suit === "h" || suit === "d";
