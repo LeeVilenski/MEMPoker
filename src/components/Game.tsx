@@ -147,6 +147,8 @@ export default function Game() {
   // Space advances a completed hand, but never hijacks typing or normal button activation.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Mobile is touch-first: do not bind the desktop Space shortcut there.
+      if (window.matchMedia("(max-width: 700px), (pointer: coarse)").matches) return;
       if (event.code !== "Space" || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target;
       if (target instanceof HTMLElement && (
