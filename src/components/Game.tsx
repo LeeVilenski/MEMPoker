@@ -77,9 +77,6 @@ export default function Game() {
   const [inSetup, setInSetup] = useState(true);
   const [viewing, setViewing] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
-  const [savingHistory, setSavingHistory] = useState(false);
-  const [historyUrl, setHistoryUrl] = useState<string | null>(null);
-  const [historyError, setHistoryError] = useState<string | null>(null);
   const [mainTab, setMainTab] = useState<"play" | "hand" | "coaching" | "stats" | "history">("play");
   const [menuOpen, setMenuOpen] = useState(false);
   const tournament = g.session?.tournament;
@@ -465,35 +462,6 @@ export default function Game() {
               <h2>Export hands</h2>
               <p className="muted">All {session.match.hands.length} hands with the bots&apos; reasoning and the coach&apos;s notes. Export them for deeper analysis.</p>
               <div className="row">
-                <button
-                  className="small"
-                  disabled={savingHistory}
-                  onClick={async () => {
-                    setSavingHistory(true);
-                    setHistoryError(null);
-                    setHistoryUrl(null);
-                    try {
-                      const input = exportInput();
-                      const response = await fetch("/api/history", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          text: exportText(input),
-                          json: exportJson(input),
-                          title: t?.config.name || "MEMPoker session",
-                          handCount: session.match.hands.length,
-                        }),
-                      });
-                      const result = await response.json();
-                      if (!response.ok) throw new Error(result.error || "Could not save this history.");
-                      setHistoryUrl(result.url);
-                    } catch (error) {
-                      setHistoryError(error instanceof Error ? error.message : "Could not save this history.");
-                    } finally {
-                      setSavingHistory(false);
-                    }
-                  }}
-                >{savingHistory ? "Saving…" : "Save history page"}</button>
                 <button className="small" onClick={() => {
                   navigator.clipboard?.writeText(exportText(exportInput())).then(() => {
                     setCopied(true);
@@ -503,6 +471,9 @@ export default function Game() {
                 <button className="small" onClick={() => download(`mempoker-${stamp()}.txt`, exportText(exportInput()), "text/plain")}>Download .txt</button>
                 <button className="small" onClick={() => download(`mempoker-${stamp()}.json`, exportJson(exportInput()), "application/json")}>Download .json</button>
               </div>
+              {process.env.NEXT_PUBLIC_GITHUB_PAGES === "true" && (
+                <p className="muted tiny">Shared history pages are disabled in this static preview. Copy or download your hand history instead.</p>
+              )}
               {historyUrl && (
                 <p className="history-saved">
                   Saved page: <a href={historyUrl} target="_blank" rel="noreferrer">{historyUrl}</a>
