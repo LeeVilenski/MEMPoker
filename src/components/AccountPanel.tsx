@@ -5,9 +5,10 @@ import { useAuth } from "./AuthProvider";
 
 export function AccountPanel() {
   const auth = useAuth();
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -22,7 +23,14 @@ export function AccountPanel() {
     setBusy(true);
     setMessage("");
     try {
-      if (mode === "signup") {
+      if (mode === "reset") {
+        const { error } = await supabase.auth.updateUser({ password: newPassword });
+        if (error) throw error;
+        setMode("signin");
+        setPassword("");
+        setNewPassword("");
+        setMessage("Password updated. You can now sign in with it.");
+      } else if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
@@ -79,9 +87,11 @@ export function AccountPanel() {
           </div>
           <form className="account-form" onSubmit={(event) => void submit(event)}>
             {mode === "signup" && <label>Username<input required minLength={3} maxLength={24} autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Choose a display name" /></label>}
-            <label>Email address<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
-            <label>Password<input required type="password" minLength={8} autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={mode === "signup" ? "At least 8 characters" : "Your password"} /></label>
-            <button type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}</button>
+            {mode !== "reset" && <label>Email address<input required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>}
+            {mode === "reset" ? <label>New password<input required type="password" minLength={8} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="At least 8 characters" /></label> : <label>Password<input required type="password" minLength={8} autoComplete={mode === "signup" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={mode === "signup" ? "At least 8 characters" : "Your password"} /></label>}
+            <button type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "reset" ? "Update password" : "Sign in"}</button>
+            {mode === "signin" && <button type="button" className="account-forgot" disabled={busy || !email.trim()} onClick={async () => { setBusy(true); setMessage(""); const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin }); setMessage(error?.message ?? "Password reset email sent. Follow its link, then choose a new password here."); setBusy(false); }}>Forgot password?</button>}
+            {mode === "reset" && <button type="button" className="account-forgot" onClick={() => setMode("signin")}>Back to sign in</button>}
           </form>
         </>
       )}
