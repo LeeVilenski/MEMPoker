@@ -63,7 +63,7 @@ function lastActions(hand: HandState): Record<string, SeatAction> {
 
 const fmt = (n: number) => n.toLocaleString();
 
-export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, highlightId, simple, marks }: Props) {
+export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, highlightId, simple, marks, revealCards, boardVisibleCount }: Props) {
   const n = hand.players.length;
   const heroIdx = Math.max(0, hand.players.findIndex((p) => p.id === heroId));
   const acting = highlightId !== undefined ? highlightId : hand.toAct !== null ? hand.players[hand.toAct].id : null;
