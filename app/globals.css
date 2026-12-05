@@ -1952,3 +1952,38 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 @media (prefers-reduced-motion: reduce) {
   .card.card-dealing { animation: none; will-change: auto; }
 }
+
+
+/* The final beat of a televised all-in: make the outcome unmistakable. */
+.showdown-banner.result {
+  width: min(94%, 440px);
+  padding: 13px 18px 15px;
+  border-width: 2px;
+  border-color: rgba(155,220,170,.8);
+  background: linear-gradient(115deg, rgba(10,35,23,.98), rgba(22,91,51,.97), rgba(10,35,23,.98));
+  box-shadow: 0 10px 34px rgba(0,0,0,.48), 0 0 30px rgba(100,220,140,.2);
+  animation: showdown-result .65s cubic-bezier(.16,.84,.25,1) both;
+}
+.showdown-banner.result strong {
+  color: #e5ffe9;
+  font-size: clamp(1.35rem, 5.4vw, 2rem);
+  letter-spacing: .035em;
+}
+.showdown-banner.result .showdown-kicker { color: #b8efc4; }
+.showdown-banner.result .showdown-sub { color: #d5f0dc; }
+.showdown-banner.result.elimination {
+  border-color: rgba(238,139,116,.85);
+  background: linear-gradient(115deg, rgba(43,15,14,.98), rgba(111,35,26,.97), rgba(43,15,14,.98));
+  box-shadow: 0 10px 34px rgba(0,0,0,.48), 0 0 30px rgba(235,95,70,.2);
+}
+.showdown-banner.result.elimination strong { color: #ffe4dc; }
+.showdown-banner.result.elimination .showdown-kicker,
+.showdown-banner.result.elimination .showdown-sub { color: #ffd0c5; }
+@keyframes showdown-result {
+  0% { opacity: 0; transform: translateY(12px) scale(.9); }
+  65% { opacity: 1; transform: translateY(-2px) scale(1.025); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .showdown-banner.result { animation: none; }
+}
