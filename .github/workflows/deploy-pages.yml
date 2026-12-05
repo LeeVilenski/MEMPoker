@@ -46,6 +46,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - name: Deploy to GitHub Pages
+      # GitHub also runs its automatic branch/Jekyll Pages build for this repo.
+      # Let that deployment finish first, then publish the Next.js export last.
+      - name: Wait for automatic branch Pages deployment
+        run: sleep 45
+      - name: Deploy the Next.js export to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
