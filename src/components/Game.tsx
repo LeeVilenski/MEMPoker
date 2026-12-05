@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { PROFILES } from "@/ai/profiles";
 import type { Thought } from "@/ai/rangeBot";
 import { prettyCard } from "@/engine/cards";
-import { helpSplit, HERO_ID, heroBust, tournamentSeats } from "@/game/session";
+import { helpSplit, HERO_ID, heroBust, serializeSessionSave, tournamentSeats } from "@/game/session";
 import { formatMoney, heroAlive, levelHands, ordinal } from "@/tournament/field";
 import { DayEnd, ScheduledBreak, TableNews, TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
 import { useSession } from "@/game/useSession";
@@ -180,6 +180,12 @@ export default function Game() {
       <Setup
         saved={session}
         onResume={() => setInSetup(false)}
+        onLoadSave={(saved) => {
+          g.restore(saved);
+          setInSetup(false);
+          setViewing(null);
+          setMainTab("play");
+        }}
         onStart={(settings) => {
           g.start(settings);
           setInSetup(false);
@@ -285,6 +291,14 @@ export default function Game() {
               </>
             )}
           </span>
+          <button
+            type="button"
+            className="small ghost save-game-button"
+            onClick={() => download(`mempoker-save-hand-${hand.config.handNumber}-${stamp()}.json`, serializeSessionSave(session), "application/json")}
+            title="Download a complete save file that you can load later or on another device"
+          >
+            Save game
+          </button>
           <div className="section-menu-wrap">
             <button
               type="button"
