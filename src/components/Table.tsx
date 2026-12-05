@@ -88,7 +88,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
       <div className="felt-oval" />
       <div className="center">
         <div className="board">
-          {[0, 1, 2, 3, 4].map((i) => (hand.board[i] && i < (boardVisibleCount ?? hand.board.length) ? <CardView key={i} card={hand.board[i]} /> : <EmptySlot key={i} />))}
+          {[0, 1, 2, 3, 4].map((i) => (hand.board[i] && i < (boardVisibleCount ?? hand.board.length) ? <CardView key={i} card={hand.board[i]} animateDeal={boardVisibleCount !== undefined && i === boardVisibleCount - 1} /> : <EmptySlot key={i} />))}
         </div>
         <div className="pot-total">
           <div className="pot">Pot {fmt(pot)}</div>
@@ -126,7 +126,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
             >
               <div className={`pcards ${showCards ? "" : "mucked"}`}>
                 {p.holeCards.map((c, j) => (
-                  <CardView key={j} card={c} hidden={!isHero && j >= visibleHoleCards} size={isHero ? "md" : "sm"} />
+                  <CardView key={j} card={c} hidden={!isHero && j >= visibleHoleCards} size={isHero ? "md" : "sm"} animateDeal={!isHero && revealCards !== undefined && j === visibleHoleCards - 1 && visibleHoleCards > 0} />
                 ))}
               </div>
               {(isHero || visibleHoleCards === 2) && p.holeCards.length === 2 && (
