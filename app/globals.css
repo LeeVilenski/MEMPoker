@@ -1781,3 +1781,38 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
     min-height: 36px;
   }
 }
+
+
+/* Final-table and winner presentation */
+.tbar-compact .tbar-final-table,
+.tbar-compact .tbar-heads-up,
+.tbar-compact .tbar-champion {
+  font-weight: 750;
+  letter-spacing: .01em;
+}
+.tbar-compact .tbar-final-table { color: #f0cb73; }
+.tbar-compact .tbar-heads-up { color: #e8c7ff; }
+.tbar-compact .tbar-champion { color: #a9e4bd; }
+.payout-ladder tr:first-child td { color: var(--gold); font-weight: 750; }
+.tresult-champion {
+  border: 1px solid rgba(226, 190, 91, .55);
+  background: linear-gradient(145deg, rgba(116, 83, 25, .18), rgba(20, 34, 27, .96) 62%);
+}
+.tournament-ceremony {
+  text-align: center;
+  padding: 18px 12px 14px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid rgba(226, 190, 91, .28);
+}
+.ceremony-trophy { font-size: clamp(2.8rem, 8vw, 5rem); line-height: 1.1; filter: drop-shadow(0 5px 12px rgba(226,190,91,.22)); }
+.ceremony-kicker { color: #e7c66f; font-size: .72rem; font-weight: 850; letter-spacing: .18em; margin: 8px 0 4px; }
+.ceremony-subtitle { color: var(--muted); font-size: .9rem; }
+.tournament-ceremony .big { margin: 5px 0; }
+.tresult .final-results { margin-top: 14px; }
+.tresult .final-results ol { columns: 2; column-gap: 24px; padding-left: 25px; }
+.tresult .final-results li { break-inside: avoid; padding: 3px 0; }
+.tresult .final-results li:first-child { color: #e7c66f; font-weight: 800; }
+@media (max-width: 600px) {
+  .tresult .final-results ol { columns: 1; }
+  .tournament-ceremony { padding: 10px 6px; }
+}
