@@ -22,6 +22,7 @@ import { ReviewViewer } from "./ReviewViewer";
 import { Setup } from "./Setup";
 import { StatsPanel } from "./StatsPanel";
 import { Table } from "./Table";
+import { CloudSaveButton } from "./CloudSaveButton";
 
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
 
@@ -299,7 +300,7 @@ export default function Game() {
           >
             Save game
           </button>
-          <div className="section-menu-wrap">
+          <CloudSaveButton session={session} />\n          <div className="section-menu-wrap">
             <button
               type="button"
               className="small ghost section-menu-trigger"
