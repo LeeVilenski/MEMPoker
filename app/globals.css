@@ -1816,3 +1816,38 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   .tresult .final-results ol { columns: 1; }
   .tournament-ceremony { padding: 10px 6px; }
 }
+
+
+/* Larger, instantly recognisable card faces */
+.card.face {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.card-rank {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  z-index: 1;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.04em;
+}
+.card-suit {
+  display: block;
+  line-height: 1;
+  font-family: "Segoe UI Symbol", "Apple Symbols", system-ui, sans-serif;
+  transform: translateY(2px);
+}
+.card.lg .card-rank { top: 4px; left: 5px; font-size: .78rem; }
+.card.md .card-rank { top: 3px; left: 4px; font-size: .68rem; }
+.card.sm .card-rank { top: 2px; left: 3px; font-size: .52rem; }
+.card.lg .card-suit { font-size: 2rem; }
+.card.md .card-suit { font-size: 1.65rem; }
+.card.sm .card-suit { font-size: 1.05rem; }
+.card.face.suit-c .card-suit { transform: translateY(1px) scale(1.04); }
+.card.face.suit-s .card-suit { transform: translateY(1px) scale(1.12); }
+.card.face.suit-d .card-suit,
+.card.face.suit-h .card-suit { transform: translateY(1px) scale(1.08); }
