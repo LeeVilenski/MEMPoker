@@ -300,7 +300,8 @@ export default function Game() {
           >
             Save game
           </button>
-          <CloudSaveButton session={session} />\n          <div className="section-menu-wrap">
+          <CloudSaveButton session={session} />
+          <div className="section-menu-wrap">
             <button
               type="button"
               className="small ghost section-menu-trigger"
