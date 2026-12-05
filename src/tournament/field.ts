@@ -231,6 +231,7 @@ export function createTournament(config: TournamentConfig, heroName = "You", her
         kind: "info",
         text: `${config.name ? `${config.name}: ` : ""}${n.toLocaleString()} players, ${(config.paid ?? paidPlaces(n)).toLocaleString()} paid. Prize pool ${formatMoney(n * config.buyIn, config.currency)}.`,
       },
+      ...(n <= config.tableSize ? [{ hand: 0, kind: "final" as const, text: `Final table: all ${n} players are seated at Table 1.` }] : []),
     ],
     history: [{ hand: 0, stack: config.startingStack, avg: config.startingStack, left: n, level: 1 }],
     finished: false,
@@ -388,7 +389,6 @@ function announceFieldMilestones(t: TournamentState, before: number) {
     { at: Math.max(t.prizes.length + 1, Math.floor(t.config.field / 10)), label: "The final 10% of the field" },
     { at: 100, label: "The final 100" },
     { at: 27, label: "The final 27 players" },
-    { at: 9, label: "The final table" },
     { at: 3, label: "The final three" },
     { at: 2, label: "Heads-up play" },
   ];
