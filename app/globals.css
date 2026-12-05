@@ -2068,13 +2068,18 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   .tbar-compact > span { min-width: 0; white-space: nowrap; }
   .tbar-compact .tbar-name { grid-column: 1; font-size: .72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tbar-compact .tbar-table { grid-column: 2 / 4; justify-self: end; white-space: nowrap; padding: 2px 5px; }
-  .tbar-compact > span:nth-of-type(1) { min-width: 0; }
+  .tbar-compact .tbar-final-table,
+  .tbar-compact .tbar-heads-up,
+  .tbar-compact .tbar-champion,
   .tbar-compact .tbar-leader,
   .tbar-compact .tbar-next,
   .tbar-compact .tbar-break-clock,
   .tbar-compact .tbar-day,
   .tbar-compact .tbar-alert,
   .tbar-compact .tbar-latest { display: none; }
+  .tbar-compact .tbar-level,
+  .tbar-compact .tbar-field,
+  .tbar-compact .tbar-hero { overflow: hidden; text-overflow: ellipsis; }
   .tbar-compact .zone { grid-column: 2; grid-row: 3; font-size: .66rem; white-space: nowrap; }
   .tbar-compact .tbar-more {
     display: block;
