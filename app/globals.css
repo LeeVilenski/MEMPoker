@@ -1378,3 +1378,111 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
     padding-inline: 8px;
   }
 }
+
+
+/* ---------- Phase 2: desktop table + live coach workspace ---------- */
+.play-workspace {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 12px;
+}
+.play-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.play-coach-panel {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(255,255,255,.055), rgba(255,255,255,.018));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.play-coach-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255,255,255,.1);
+}
+.play-coach-heading > span { font-size: 1.35rem; }
+.play-coach-heading h2 { margin: 0; font-size: 1rem; }
+.play-coach-heading p { margin: 2px 0 0; }
+.play-coach-panel .hand-helper {
+  margin: 0;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.play-coach-panel .hand-helper .hh-head {
+  position: static;
+  padding: 0 0 8px;
+  background: transparent;
+}
+.play-coach-panel .helper-toggle { flex-wrap: wrap; }
+.play-coach-review { min-width: 0; }
+.play-coach-review .coach-summary { margin-top: 0; line-height: 1.5; }
+.play-coach-waiting { font-size: .9rem; line-height: 1.55; }
+.play-coach-waiting p { margin: 0 0 10px; }
+.play-coach-panel .coach-card { margin: 8px 0 0; }
+@media (min-width: 1100px) {
+  .game-shell > .game-tab-panel.play-panel {
+    overflow: hidden;
+  }
+  .game-shell > .game-tab-panel.play-panel > .play-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 2.05fr) minmax(290px, .95fr);
+    align-items: stretch;
+    gap: 16px;
+  }
+  .play-main {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 2px;
+  }
+  .play-main > .table {
+    width: 100%;
+    height: clamp(390px, 55vh, 570px);
+    min-height: 390px;
+    max-height: none;
+    flex: 0 0 auto;
+    margin: 4px auto 8px;
+  }
+  .play-main > .table.tall {
+    height: clamp(420px, 59vh, 610px);
+    min-height: 420px;
+  }
+  .play-main > .controls {
+    flex: 0 0 auto;
+    margin-top: 0;
+  }
+  .play-coach-panel {
+    min-height: 0;
+    max-height: 100%;
+  }
+}
+@media (min-width: 701px) and (max-width: 1099px) {
+  .play-workspace { overflow-y: auto; }
+  .play-coach-panel { margin-top: 12px; }
+}
+@media (max-width: 700px) {
+  .play-workspace { gap: 8px; }
+  .play-coach-panel {
+    order: 2;
+    padding: 10px;
+    gap: 8px;
+  }
+  .play-coach-heading { padding-bottom: 7px; }
+  .play-coach-panel .hand-helper { max-height: min(30vh, 300px); overflow-y: auto; }
+}
