@@ -137,9 +137,9 @@ export function levelsPerDayFor(handsPerLevel: number): number {
 
 /** Come back tomorrow: clear the day break so dealing can continue. */
 export function startScheduledBreak(prev: TournamentState): TournamentState {
-  if (!prev.scheduledBreak) return prev;
+  const b = prev.scheduledBreak;
+  if (!b) return prev;
   const t = structuredClone(prev);
-  const b = t.scheduledBreak;
   t.scheduledBreak = undefined;
   t.feed.push({ hand: t.round, kind: "info", text: `Play resumes after the ${b.durationMinutes}-minute break. Level ${currentLevel(t).level} continues.` });
   return t;
