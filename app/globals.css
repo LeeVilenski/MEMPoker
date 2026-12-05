@@ -537,6 +537,9 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .tbar-compact .tbar-name { font-size: .76rem; flex: 0 1 auto; }
 .tbar-compact .tbar-table { color: #d9f0e3; padding: 2px 7px; border: 1px solid rgba(119,190,151,.28); border-radius: 6px; background: rgba(31,107,69,.16); }
 .tbar-compact .tbar-table b { color: #9fe0b8; }
+.tbar-compact .tbar-latest { flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c7d8cf; border-top: 1px solid rgba(255,255,255,.07); padding-top: 3px; }
+.tbar-compact .tbar-latest.bubble, .tbar-compact .tbar-latest.final { color: #f0cb73; font-weight: 650; }
+.tbar-compact .tbar-latest.move { color: #a9d5e8; }
 .tbar-compact .zone { font-size: .72rem; line-height: 1.5; }
 .tbar-next { color: var(--muted); }
 .tbar-alert { color: #ffd18a; font-weight: 700; font-size: .72rem; }
