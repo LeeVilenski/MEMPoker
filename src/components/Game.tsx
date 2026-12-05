@@ -6,7 +6,7 @@ import type { Thought } from "@/ai/rangeBot";
 import { prettyCard } from "@/engine/cards";
 import { helpSplit, HERO_ID, heroBust, tournamentSeats } from "@/game/session";
 import { formatMoney, heroAlive, levelHands, ordinal } from "@/tournament/field";
-import { DayEnd, TableNews, TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
+import { DayEnd, ScheduledBreak, TableNews, TournamentBar, TournamentPanel, TournamentResult } from "./TournamentPanels";
 import { useSession } from "@/game/useSession";
 import { download, exportJson, exportText } from "@/lib/export";
 import { Controls } from "./Controls";
@@ -77,10 +77,8 @@ export default function Game() {
   const [inSetup, setInSetup] = useState(true);
   const [viewing, setViewing] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
-  const [savingHistory, setSavingHistory] = useState(false);
-  const [historyUrl, setHistoryUrl] = useState<string | null>(null);
-  const [historyError, setHistoryError] = useState<string | null>(null);
   const [mainTab, setMainTab] = useState<"play" | "hand" | "coaching" | "stats" | "history">("play");
+  const [menuOpen, setMenuOpen] = useState(false);
   const tournament = g.session?.tournament;
   // Recomputed only when the field changes (players moving tables / busting).
   const tSeats = useMemo(() => (tournament ? tournamentSeats(tournament) : null), [tournament?.config.seed, tournament?.remaining]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -176,22 +174,56 @@ export default function Game() {
   const nameOf = (id: string) => hand.players.find((p) => p.id === id)?.name ?? id;
 
   return (
-    <main className="wrap">
+    <main className="wrap game-shell">
       <header className="top">
         <h1>MEMPoker</h1>
-        <span className="muted">
-          {t ? (
-            <>Tournament · hand {hand.config.handNumber}</>
-          ) : (
-            <>
-              #{hand.config.handNumber} · {session.settings.players}-max · {hand.config.smallBlind}/{hand.config.bigBlind} ·{" "}
-              <span className={sessionNet > 0 ? "win" : sessionNet < 0 ? "loss" : ""}>
-                {sessionNet >= 0 ? "+" : ""}
-                {(sessionNet / hand.config.bigBlind).toFixed(1)} BB
-              </span>
-            </>
-          )}
-        </span>
+        <div className="game-header-actions">
+          <span className="muted game-session-summary">
+            {t ? (
+              <>Tournament · hand {hand.config.handNumber}</>
+            ) : (
+              <>
+                #{hand.config.handNumber} · {session.settings.players}-max · {hand.config.smallBlind}/{hand.config.bigBlind} ·{" "}
+                <span className={sessionNet > 0 ? "win" : sessionNet < 0 ? "loss" : ""}>
+                  {sessionNet >= 0 ? "+" : ""}
+                  {(sessionNet / hand.config.bigBlind).toFixed(1)} BB
+                </span>
+              </>
+            )}
+          </span>
+          <div className="section-menu-wrap">
+            <button
+              type="button"
+              className="small ghost section-menu-trigger"
+              aria-label="Open game sections"
+              aria-expanded={menuOpen}
+              aria-controls="game-section-menu"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <span aria-hidden="true">☰</span>
+              <span>Menu</span>
+            </button>
+            {menuOpen && (
+              <nav id="game-section-menu" className="section-menu" aria-label="Game sections">
+                <button type="button" className={mainTab === "play" ? "active" : ""} onClick={() => { setMainTab("play"); setMenuOpen(false); }}>
+                  <span>Play</span><small>Table and actions</small>
+                </button>
+                <button type="button" className={mainTab === "hand" ? "active" : ""} onClick={() => { setMainTab("hand"); setMenuOpen(false); }}>
+                  <span>Hand feed</span><small>What happened this hand</small>
+                </button>
+                <button type="button" className={mainTab === "coaching" ? "active" : ""} onClick={() => { setMainTab("coaching"); setMenuOpen(false); }}>
+                  <span>Coaching</span><small>Review decisions</small>
+                </button>
+                <button type="button" className={mainTab === "stats" ? "active" : ""} onClick={() => { setMainTab("stats"); setMenuOpen(false); }}>
+                  <span>{t ? "Tournament" : "Stats"}</span><small>{t ? "Field and learning" : "Your performance"}</small>
+                </button>
+                <button type="button" className={mainTab === "history" ? "active" : ""} onClick={() => { setMainTab("history"); setMenuOpen(false); }}>
+                  <span>History</span><small>Past hands and export</small>
+                </button>
+              </nav>
+            )}
+          </div>
+        </div>
       </header>
 
 
@@ -200,21 +232,38 @@ export default function Game() {
         <section className="game-tab-panel play-panel" role="tabpanel">
           {t && <TournamentBar t={t} heroStack={t.entrants[HERO_ID].stack} />}
           {t && session.tableChanges?.handNumber === hand.config.handNumber && !hand.isComplete && (
-            <TableNews changes={session.tableChanges} onClose={g.dismissTableNews} />
+            <TableNews changes={session.tableChanges} onClose={g.dismissTableNews} tableNumber={t.tables.find((table) => table.id === t.entrants[HERO_ID].tableId)?.number ?? t.entrants[HERO_ID].tableId + 1} seat={t.entrants[HERO_ID].seat + 1} />
           )}
-          <Table
-            marks={seatMarks}
-            hand={hand}
-            heroId={HERO_ID}
-            seats={seats}
-            reveal={(id) => shown.has(id)}
-            stats={g.stats}
-            showStyles={session.settings.showStyles}
-            hud={session.settings.hud}
-            simple={simple}
-          />
+          <div className="play-workspace">
+            <div className="play-main">
+              <Table
+                marks={seatMarks}
+                hand={hand}
+                heroId={HERO_ID}
+                seats={seats}
+                reveal={(id) => shown.has(id)}
+                stats={g.stats}
+                showStyles={session.settings.showStyles}
+                hud={session.settings.hud}
+                simple={simple}
+              />
 
-          <section className="controls">
+              <div className="mobile-hand-helper" aria-label="Hand coaching">
+                {myTurn ? (
+                  <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />
+                ) : hand.isComplete && review ? (
+                  <div className="mobile-coach-review" aria-live="polite">
+                    <p className="coach-summary">🎓 {summaryOf(review)}</p>
+                    {simple && keyOf(review)?.coaching && <CoachCard d={keyOf(review)!} showStreet compact />}
+                  </div>
+                ) : (
+                  <p className="mobile-coach-waiting muted">
+                    {actor ? `${actor.name} is thinking. Your turn will appear here when the action reaches you.` : "The hand is in progress."}
+                  </p>
+                )}
+              </div>
+
+              <section className="controls">
             {ended ? (
               <div className="result">
                 <p className="big">Session ended</p>
@@ -225,6 +274,11 @@ export default function Game() {
                 {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
                 <p className="muted waiting">The other {Math.max(0, t.tables.length - 1).toLocaleString()} tables are finishing their hands…</p>
               </div>
+            ) : t && hand.isComplete && t.scheduledBreak && heroAlive(t) ? (
+              <>
+                {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
+                <ScheduledBreak t={t} onResume={g.resumeBreak} />
+              </>
             ) : t && hand.isComplete && t.dayBreak && heroAlive(t) ? (
               <>
                 {review && <p className="coach-summary">🎓 {summaryOf(review)}</p>}
@@ -254,20 +308,21 @@ export default function Game() {
                   <button className="small" onClick={() => setViewing(hand.config.handNumber)}>Review hand</button>
                   {heroBust(session) ? <button onClick={g.rebuy}>Rebuy &amp; continue</button> : <button onClick={g.nextHand}>Next hand</button>}
                 </div>
-                {!review ? (
-                  <p className="muted">Coach is reviewing…</p>
-                ) : simple && keyOf(review)?.coaching ? (
-                  <>
-                    <CoachCard d={keyOf(review)!} showStreet compact />
-                    {review.shown?.map((line) => <p key={line} className="muted tiny">{line}</p>)}
-                  </>
-                ) : (
-                  <p className="coach-summary">🎓 {summaryOf(review)}</p>
-                )}
+                <div className="desktop-result-review">
+                  {!review ? (
+                    <p className="muted">Coach is reviewing…</p>
+                  ) : simple && keyOf(review)?.coaching ? (
+                    <>
+                      <CoachCard d={keyOf(review)!} showStreet compact />
+                      {review.shown?.map((line) => <p key={line} className="muted tiny">{line}</p>)}
+                    </>
+                  ) : (
+                    <p className="coach-summary">🎓 {summaryOf(review)}</p>
+                  )}
+                </div>
               </div>
             ) : myTurn ? (
               <>
-                <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />
                 <Controls hand={hand} onAct={g.act} step={hand.config.smallBlind} />
               </>
             ) : (
@@ -275,7 +330,32 @@ export default function Game() {
                 {hero.folded ? "You folded. Watching the rest of the hand…" : actor ? `${actor.name} is thinking…` : ""}
               </p>
             )}
-          </section>
+              </section>
+            </div>
+
+            <aside className="play-coach-panel" aria-label="Live coaching">
+              <div className="play-coach-heading">
+                <span aria-hidden="true">🧭</span>
+                <div>
+                  <h2>Coach</h2>
+                  <p className="muted tiny">{myTurn ? "Help with your decision" : hand.isComplete ? "Review this hand" : "Live table guidance"}</p>
+                </div>
+              </div>
+              {myTurn ? (
+                <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />
+              ) : hand.isComplete && review ? (
+                <div className="play-coach-review">
+                  <p className="coach-summary">{summaryOf(review)}</p>
+                  {simple && keyOf(review)?.coaching && <CoachCard d={keyOf(review)!} showStreet compact />}
+                </div>
+              ) : (
+                <div className="play-coach-waiting">
+                  <p>{actor ? `${actor.name} is thinking. The table will return to you when the action reaches your seat.` : "The hand is in progress."}</p>
+                  <p className="muted tiny">When it is your turn, this panel will show your hand strength, the price to continue and the coach’s suggested action.</p>
+                </div>
+              )}
+            </aside>
+          </div>
         </section>
       )}
 
@@ -400,35 +480,6 @@ export default function Game() {
               <h2>Export hands</h2>
               <p className="muted">All {session.match.hands.length} hands with the bots&apos; reasoning and the coach&apos;s notes. Export them for deeper analysis.</p>
               <div className="row">
-                <button
-                  className="small"
-                  disabled={savingHistory}
-                  onClick={async () => {
-                    setSavingHistory(true);
-                    setHistoryError(null);
-                    setHistoryUrl(null);
-                    try {
-                      const input = exportInput();
-                      const response = await fetch("/api/history", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({
-                          text: exportText(input),
-                          json: exportJson(input),
-                          title: t?.config.name || "MEMPoker session",
-                          handCount: session.match.hands.length,
-                        }),
-                      });
-                      const result = await response.json();
-                      if (!response.ok) throw new Error(result.error || "Could not save this history.");
-                      setHistoryUrl(result.url);
-                    } catch (error) {
-                      setHistoryError(error instanceof Error ? error.message : "Could not save this history.");
-                    } finally {
-                      setSavingHistory(false);
-                    }
-                  }}
-                >{savingHistory ? "Saving…" : "Save history page"}</button>
                 <button className="small" onClick={() => {
                   navigator.clipboard?.writeText(exportText(exportInput())).then(() => {
                     setCopied(true);
@@ -438,14 +489,9 @@ export default function Game() {
                 <button className="small" onClick={() => download(`mempoker-${stamp()}.txt`, exportText(exportInput()), "text/plain")}>Download .txt</button>
                 <button className="small" onClick={() => download(`mempoker-${stamp()}.json`, exportJson(exportInput()), "application/json")}>Download .json</button>
               </div>
-              {historyUrl && (
-                <p className="history-saved">
-                  Saved page: <a href={historyUrl} target="_blank" rel="noreferrer">{historyUrl}</a>
-                  {" · "}
-                  <button className="small ghost" onClick={() => navigator.clipboard?.writeText(new URL(historyUrl, window.location.origin).toString())}>Copy link</button>
-                </p>
+              {process.env.NEXT_PUBLIC_GITHUB_PAGES === "true" && (
+                <p className="muted tiny">Shared history pages are disabled in this static preview. Copy or download your hand history instead.</p>
               )}
-              {historyError && <p className="flag" role="alert">{historyError}</p>}
             </section>
           )}
         </section>
@@ -453,23 +499,7 @@ export default function Game() {
 
 
 
-      <nav className="game-tabs game-bottom-nav" aria-label="Game sections" role="tablist">
-        <button role="tab" aria-selected={mainTab === "play"} className={mainTab === "play" ? "active" : ""} onClick={() => setMainTab("play")}>
-          <span>Play</span><small>Table &amp; actions</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "coaching"} className={mainTab === "coaching" ? "active" : ""} onClick={() => setMainTab("coaching")}>
-          <span>Coaching</span><small>Review decisions</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "hand"} className={mainTab === "hand" ? "active" : ""} onClick={() => setMainTab("hand")}>
-          <span>Hand feed</span><small>What happened</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "stats"} className={mainTab === "stats" ? "active" : ""} onClick={() => setMainTab("stats")}>
-          <span>{t ? "Tournament" : "Stats"}</span><small>{t ? "Field & learning" : "Your performance"}</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "history"} className={mainTab === "history" ? "active" : ""} onClick={() => setMainTab("history")}>
-          <span>History</span><small>Past hands &amp; export</small>
-        </button>
-      </nav>
+
     </main>
   );
 }

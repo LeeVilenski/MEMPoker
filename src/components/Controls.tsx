@@ -45,6 +45,8 @@ export function Controls({ hand, onAct, step }: { hand: HandState; onAct: (a: Pl
   useEffect(() => {
     if (!legal) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      // Physical-key shortcuts are a desktop convenience, not a mobile interaction.
+      if (window.matchMedia("(max-width: 700px), (pointer: coarse)").matches) return;
       if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
       const target = event.target;
       if (target instanceof HTMLElement && (

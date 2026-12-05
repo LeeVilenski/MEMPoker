@@ -75,6 +75,16 @@ describe("6-max positions and order", () => {
   });
 });
 
+describe("9-max positions and order", () => {
+  it("labels all nine seats uniquely and starts action left of the big blind", () => {
+    const state = hand(Array(9).fill(1000), 4);
+    const positions = state.players.map((p) => p.position);
+    expect(positions).toEqual(["UTG+2", "LJ", "HJ", "CO", "BTN", "SB", "BB", "UTG", "UTG+1"]);
+    expect(new Set(positions).size).toBe(9);
+    expect(state.toAct).toBe(7);
+  });
+});
+
 describe("bet sizing rules", () => {
   it("min-raise is the size of the last raise", () => {
     let s = hand([1000, 1000, 1000]);

@@ -18,6 +18,7 @@ import {
   heroTable,
   levelsPerDayFor,
   startNextDay as nextDayOf,
+  startScheduledBreak as resumeBreakOf,
   tableHandConfig,
   type TournamentState,
 } from "@/tournament/field";
@@ -208,6 +209,8 @@ export function createTournamentSession(settings: Settings): Session {
     handsPerLevel: settings.handsPerLevel || undefined,
     // Real events run over several days; custom tournaments are played in one sitting.
     levelsPerDay: settings.eventName && settings.handsPerLevel ? levelsPerDayFor(settings.handsPerLevel) : undefined,
+    breakEveryLevels: settings.eventName ? 2 : undefined,
+    breakDurationMinutes: 15,
   });
   const table = heroTable(t);
   const match = createMatch({
@@ -246,7 +249,7 @@ export function tournamentSeats(t: TournamentState): SeatInfo[] {
 
 function dealTournamentHand(s: Session): Session {
   // At the end of a day nobody deals until you come back tomorrow (startNextDay).
-  if (!s.tournament || s.roundPending || !heroAlive(s.tournament) || s.tournament.finished || s.tournament.dayBreak) return s;
+  if (!s.tournament || s.roundPending || !heroAlive(s.tournament) || s.tournament.finished || s.tournament.dayBreak || s.tournament.scheduledBreak) return s;
   const t = structuredClone(s.tournament);
   const table = heroTable(t);
   const handNumber = s.match.handNumber + 1;
@@ -268,6 +271,11 @@ function dealTournamentHand(s: Session): Session {
 }
 
 /** Come back for the next day of a multi-day event and deal its first hand. */
+export function resumeScheduledBreak(s: Session): Session {
+  if (!s.tournament?.scheduledBreak) return s;
+  return dealTournamentHand({ ...s, tournament: resumeBreakOf(s.tournament) });
+}
+
 export function startNextDay(s: Session): Session {
   if (!s.tournament?.dayBreak) return s;
   const day = s.tournament.dayBreak.day + 1;

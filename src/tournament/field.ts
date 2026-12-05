@@ -33,6 +33,10 @@ export interface TournamentConfig {
    * their chips and comes back tomorrow. Unset for one-sitting tournaments.
    */
   levelsPerDay?: number;
+  /** Live-event breaks after this many completed levels (e.g. every 2 levels). */
+  breakEveryLevels?: number;
+  /** Announced length of each scheduled break. */
+  breakDurationMinutes?: number;
 }
 
 export interface Entrant {
@@ -48,6 +52,8 @@ export interface Entrant {
 
 export interface SimTable {
   id: number;
+  /** Display number for this seating draw; internal id remains stable for simulation. */
+  number?: number;
   seats: (string | null)[];
   /** Seat index of the button, or -1 before the first hand. */
   button: number;
@@ -55,7 +61,7 @@ export interface SimTable {
 
 export interface FeedItem {
   hand: number;
-  kind: "bust" | "level" | "move" | "bubble" | "final" | "money" | "info";
+  kind: "bust" | "level" | "move" | "bubble" | "final" | "money" | "info" | "chip-leader";
   text: string;
 }
 
@@ -86,10 +92,17 @@ export interface TournamentState {
   levelUpNext?: boolean;
   /** Hand-for-hand play on the money bubble: every table plays one hand at a time. */
   handForHand?: boolean;
+  /** Set during an in-event scheduled break until play resumes. */
+  scheduledBreak?: ScheduledBreak;
   /** Set at the end of a playing day (multi-day events) until you start the next day. */
   dayBreak?: DayBreak;
   /** Players left when the current day started. */
   dayStartRemaining?: number;
+}
+
+export interface ScheduledBreak {
+  afterLevel: number;
+  durationMinutes: number;
 }
 
 export interface DayBreak {
@@ -123,6 +136,15 @@ export function levelsPerDayFor(handsPerLevel: number): number {
 }
 
 /** Come back tomorrow: clear the day break so dealing can continue. */
+export function startScheduledBreak(prev: TournamentState): TournamentState {
+  const b = prev.scheduledBreak;
+  if (!b) return prev;
+  const t = structuredClone(prev);
+  t.scheduledBreak = undefined;
+  t.feed.push({ hand: t.round, kind: "info", text: `Play resumes after the ${b.durationMinutes}-minute break. Level ${currentLevel(t).level} continues.` });
+  return t;
+}
+
 export function startNextDay(prev: TournamentState): TournamentState {
   if (!prev.dayBreak) return prev;
   const t = structuredClone(prev);
@@ -168,7 +190,7 @@ function drawSeats(ids: string[], tableSize: number, rng: Rng, entrants: Record<
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   const numTables = Math.ceil(ids.length / tableSize);
-  const tables: SimTable[] = Array.from({ length: numTables }, (_, k) => ({ id: firstId + k, seats: Array(tableSize).fill(null), button: -1 }));
+  const tables: SimTable[] = Array.from({ length: numTables }, (_, k) => ({ id: firstId + k, number: k + 1, seats: Array(tableSize).fill(null), button: -1 }));
   shuffled.forEach((id, k) => {
     const t = tables[k % numTables];
     const seat = Math.floor(k / numTables);
@@ -229,6 +251,7 @@ export function createTournament(config: TournamentConfig, heroName = "You", her
         kind: "info",
         text: `${config.name ? `${config.name}: ` : ""}${n.toLocaleString()} players, ${(config.paid ?? paidPlaces(n)).toLocaleString()} paid. Prize pool ${formatMoney(n * config.buyIn, config.currency)}.`,
       },
+      ...(n <= config.tableSize ? [{ hand: 0, kind: "final" as const, text: `Final table: all ${n} players are seated at Table 1.` }] : []),
     ],
     history: [{ hand: 0, stack: config.startingStack, avg: config.startingStack, left: n, level: 1 }],
     finished: false,
@@ -318,6 +341,7 @@ export function eliminate(t: TournamentState, busts: Bust[]) {
   if (!busts.length) return;
   for (const b of busts) b.tableId = t.entrants[b.id].tableId;
   const paid = t.prizes.length;
+  const chipLeaderId = standings(t)[0]?.id;
   const tablesInvolved = new Set(busts.map((b) => b.tableId)).size;
 
   if (t.handForHand && tablesInvolved > 1 && busts.length < t.remaining) {
@@ -367,16 +391,54 @@ export function eliminate(t: TournamentState, busts: Bust[]) {
     const isHero = b.id === t.heroId;
     const heroSeated = !isHero && table.id === heroTableOrNull(t)?.id;
     // Only report busts that matter to you: your table, the money, or the last 30.
-    if (isHero || heroSeated || place <= Math.max(paid, 30) || t.config.field <= 30) {
+    if (isHero || heroSeated || b.id === chipLeaderId || place <= Math.max(paid, 30) || t.config.field <= 30) {
       t.feed.push({
         hand: t.round,
         kind: "bust",
-        text: `${isHero ? "You" : e.name} ${isHero ? "bust" : "busts"} in ${ordinal(place)}${e.prize ? ` (${money(t, e.prize)})` : ""}${heroSeated && !isHero ? " at your table" : ""}`,
+        text: `${isHero ? "You" : e.name} ${isHero ? "bust" : "busts"} in ${ordinal(place)}${e.prize ? ` (${money(t, e.prize)})` : ""}${heroSeated && !isHero ? " at your table" : ""}${b.id === chipLeaderId && !isHero ? " — the tournament chip leader is eliminated" : ""}`,
       });
     }
     if (place === paid + 1) t.feed.push({ hand: t.round, kind: "bubble", text: `The bubble has burst! Everyone left is in the money.` });
   }
   crownWinner(t);
+}
+
+function announceFieldMilestones(t: TournamentState, before: number) {
+  if (t.finished) return;
+  const milestones = [
+    { at: t.config.tableSize, label: "The final table" },
+    ...(t.config.field >= 18 ? [
+      { at: Math.floor(t.config.field / 2), label: "Half the field" },
+      { at: Math.max(t.prizes.length + 1, Math.floor(t.config.field / 10)), label: "The final 10% of the field" },
+    ] : []),
+    ...(t.config.field >= 100 ? [{ at: 100, label: "The final 100" }] : []),
+    ...(t.config.field >= 27 ? [{ at: 27, label: "The final 27 players" }] : []),
+    { at: 3, label: "The final three" },
+    { at: 2, label: "Heads-up play" },
+  ];
+  const announced = new Set<number>();
+  for (const milestone of milestones) {
+    if (announced.has(milestone.at)) continue;
+    announced.add(milestone.at);
+    if (before > milestone.at && t.remaining <= milestone.at) {
+      t.feed.push({ hand: t.round, kind: milestone.at <= 9 ? "final" : "info", text: `${milestone.label}! ${t.remaining.toLocaleString()} players remain in ${t.config.name ?? "the tournament"}.` });
+    }
+  }
+}
+function announceChipLeader(t: TournamentState, previous: TournamentState) {
+  if (t.finished || t.remaining < 2) return;
+  const oldLeader = standings(previous)[0];
+  const leader = standings(t)[0];
+  if (!leader || leader.id === oldLeader?.id) return;
+  const lv = currentLevel(t);
+  const bigBlinds = leader.stack / lv.bb;
+  const second = standings(t)[1];
+  const margin = second ? leader.stack - second.stack : leader.stack;
+  t.feed.push({
+    hand: t.round,
+    kind: "chip-leader",
+    text: `${leader.name} takes the tournament chip lead with ${leader.stack.toLocaleString()} (${bigBlinds.toFixed(1)} BB), ${margin.toLocaleString()} ahead of second place.`,
+  });
 }
 
 function crownWinner(t: TournamentState) {
@@ -403,9 +465,9 @@ function movePlayer(t: TournamentState, id: string, to: SimTable, rng: Rng) {
   t.entrants[id].tableId = to.id;
   t.entrants[id].seat = newSeat;
   const hero = heroTableOrNull(t);
-  if (id === t.heroId) t.feed.push({ hand: t.round, kind: "move", text: "Your table broke: you've been moved to a new table." });
-  else if (hero && to.id === hero.id) t.feed.push({ hand: t.round, kind: "move", text: `${t.entrants[id].name} joins your table` });
-  else if (hero && from.id === hero.id) t.feed.push({ hand: t.round, kind: "move", text: `${t.entrants[id].name} moves to another table` });
+  if (id === t.heroId) t.feed.push({ hand: t.round, kind: "move", text: `Your table (Table ${(from.number ?? from.id + 1).toLocaleString()}) has broken. You've moved to Table ${(to.number ?? to.id + 1).toLocaleString()}, Seat ${newSeat + 1}.` });
+  else if (hero && to.id === hero.id) t.feed.push({ hand: t.round, kind: "move", text: `${t.entrants[id].name} joins your table in Seat ${newSeat + 1}.` });
+  else if (hero && from.id === hero.id) t.feed.push({ hand: t.round, kind: "move", text: `${t.entrants[id].name} moves from your table (Table ${(from.number ?? from.id + 1).toLocaleString()}) to Table ${(to.number ?? to.id + 1).toLocaleString()}.` });
 }
 
 /** Break tables and balance players, like a tournament director. */
@@ -459,13 +521,17 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
     if (heroHand && table === mine) continue;
     busts.push(...simulateTableHand(t, table, rng));
   }
+  const beforeRemaining = t.remaining;
   eliminate(t, busts);
   if (!t.finished) balance(t, rng);
+  announceFieldMilestones(t, beforeRemaining);
+  announceChipLeader(t, prev);
   updateHandForHand(t);
 
   t.round++;
   t.handsAtLevel++;
   if (!t.finished && t.handsAtLevel >= levelHands(t)) {
+    const previousLevel = currentLevel(t);
     t.levelIndex++;
     t.handsAtLevel = 0;
     const lv = currentLevel(t);
@@ -484,6 +550,23 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
       t.feed.push({ hand: t.round, kind: "info", text: `End of Day ${t.dayBreak.day}: ${t.remaining.toLocaleString()} players bag their chips.` });
     }
     t.feed.push({ hand: t.round, kind: "level", text: `Level ${lv.level}: blinds ${lv.sb.toLocaleString()}/${lv.bb.toLocaleString()}, ante ${lv.ante.toLocaleString()}` });
+    const colourUps = [
+      { at: 1000, denomination: 100 },
+      { at: 5000, denomination: 500 },
+      { at: 25000, denomination: 1000 },
+      { at: 100000, denomination: 5000 },
+    ];
+    for (const colourUp of colourUps) {
+      if (previousLevel.bb < colourUp.at && lv.bb >= colourUp.at) {
+        t.feed.push({ hand: t.round, kind: "info", text: `Chip colour-up: ${colourUp.denomination.toLocaleString()} chips are being removed from play. A chip race handles any remaining odd chips; your total stack is unchanged.` });
+      }
+    }
+    const breakEvery = t.config.breakEveryLevels;
+    if (!t.dayBreak && heroAlive(t) && breakEvery && breakEvery > 0 && t.levelIndex % breakEvery === 0) {
+      const durationMinutes = t.config.breakDurationMinutes ?? 15;
+      t.scheduledBreak = { afterLevel: previousLevel.level, durationMinutes };
+      t.feed.push({ hand: t.round, kind: "info", text: `Scheduled ${durationMinutes}-minute break. Players return for Level ${lv.level}.` });
+    }
   }
   t.history.push({ hand: t.round, stack: t.entrants[t.heroId].stack, avg: averageStack(t), left: t.remaining, level: currentLevel(t).level });
   if (t.feed.length > 400) t.feed = t.feed.slice(-400);
