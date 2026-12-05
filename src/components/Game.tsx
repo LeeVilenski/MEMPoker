@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PROFILES } from "@/ai/profiles";
 import type { Thought } from "@/ai/rangeBot";
 import { prettyCard } from "@/engine/cards";
@@ -79,6 +79,32 @@ export default function Game() {
   const [copied, setCopied] = useState(false);
   const [mainTab, setMainTab] = useState<"play" | "hand" | "coaching" | "stats" | "history">("play");
   const [menuOpen, setMenuOpen] = useState(false);
+
+  // Space advances a completed hand, but never hijacks typing or normal button activation.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (
+        target.isContentEditable ||
+        ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target.tagName) ||
+        target.closest('[role="button"]')
+      )) return;
+
+      const current = g.session;
+      if (!current?.hand?.isComplete || current.seedRevealed || current.roundPending || inSetup || viewing !== null) return;
+      if (current.tournament) {
+        if (!heroAlive(current.tournament) || current.tournament.finished || current.tournament.scheduledBreak || current.tournament.dayBreak) return;
+      } else if (heroBust(current)) {
+        return;
+      }
+
+      event.preventDefault();
+      g.nextHand();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [g.session, g.nextHand, inSetup, viewing]);
   const tournament = g.session?.tournament;
   // Recomputed only when the field changes (players moving tables / busting).
   const tSeats = useMemo(() => (tournament ? tournamentSeats(tournament) : null), [tournament?.config.seed, tournament?.remaining]); // eslint-disable-line react-hooks/exhaustive-deps
