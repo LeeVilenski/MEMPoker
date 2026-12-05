@@ -61,6 +61,9 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
       <details className="tbar-more">
         <summary>More</summary>
         <div className="tbar-more-content">
+          {t.remaining <= t.config.tableSize && t.remaining > 2 && <span>🏁 Final table · {t.remaining} players</span>}
+          {t.remaining === 2 && <span>♛ Heads-up · 2 players</span>}
+          {t.remaining === 1 && t.finished && <span>🏆 Champion crowned</span>}
           {chipLeader && <span>♛ {chipLeader.name} · {chipLeader.stack.toLocaleString()}</span>}
           <span>Level ends in {handsLeft} hands</span>
           {t.config.breakEveryLevels && <span>Next break after Level {(Math.floor((t.levelIndex + 1) / t.config.breakEveryLevels) + 1) * t.config.breakEveryLevels}</span>}
