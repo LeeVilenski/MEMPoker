@@ -41,10 +41,10 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
       {t.remaining <= t.config.tableSize && t.remaining > 2 && <span className="tbar-final-table">🏁 Final table · {t.remaining} players</span>}
       {t.remaining === 2 && <span className="tbar-heads-up">♛ Heads-up · 2 players</span>}
       {t.remaining === 1 && t.finished && <span className="tbar-champion">🏆 Champion crowned</span>}
-      <span><b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}</span>
-      <span><b>{t.remaining.toLocaleString()}</b>/{t.config.field.toLocaleString()} players left</span>
+      <span className="tbar-level"><b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}</span>
+      <span className="tbar-field"><b>{t.remaining.toLocaleString()}</b>/{t.config.field.toLocaleString()} left</span>
       {chipLeader && <span className="tbar-leader" title="Current tournament chip leader">♛ {chipLeader.name} · {chipLeader.stack.toLocaleString()}</span> }
-      {heroAlive(t) && <span>You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
+      {heroAlive(t) && <span className="tbar-hero">You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
       <span className={`zone ${zone.zone}`} title={zone.advice}>M {m.toFixed(1)}</span>
       <span className="tbar-next">Level ends in {handsLeft} hands</span>
       {t.config.breakEveryLevels && <span className="tbar-break-clock">Next break after Level {(Math.floor((t.levelIndex + 1) / t.config.breakEveryLevels) + 1) * t.config.breakEveryLevels}</span>}
