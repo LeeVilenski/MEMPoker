@@ -2111,3 +2111,20 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   .game-shell .controls-inner kbd.action-key,
   .game-shell .controls-inner .preset-key { display: none !important; }
 }
+
+
+/* Keep the post-hand coach to its headline until the player asks for detail. */
+.post-hand-coaching > summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.post-hand-coaching > summary::-webkit-details-marker { display: none; }
+.post-hand-coaching > summary::after { content: "＋"; color: var(--gold); flex: 0 0 auto; }
+.post-hand-coaching[open] > summary::after { content: "−"; }
+.post-hand-coaching > summary .coach-summary { margin: 0; }
+.post-hand-coaching > summary .tiny { white-space: nowrap; }
+.post-hand-coaching[open] > summary { margin-bottom: 8px; }
