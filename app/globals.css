@@ -1211,3 +1211,170 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
     overflow: hidden;
   }
 }
+
+
+/* ---------- Phase 1: compact section menu and full-screen game shell ---------- */
+.game-shell {
+  width: min(100%, 1600px);
+  max-width: 1600px;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 8px clamp(12px, 2vw, 26px) max(8px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.game-shell > .top {
+  position: relative;
+  z-index: 20;
+  flex: 0 0 auto;
+  min-height: 46px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 0 7px;
+  border-bottom: 1px solid rgba(255,255,255,.1);
+}
+.game-shell > .top h1 {
+  flex: 0 0 auto;
+  margin: 0;
+}
+.game-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  min-width: 0;
+}
+.game-session-summary {
+  text-align: right;
+  font-size: .78rem;
+  white-space: nowrap;
+}
+.section-menu-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+.section-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border-color: rgba(255,255,255,.2);
+  color: var(--ink);
+  background: rgba(255,255,255,.045);
+}
+.section-menu-trigger > span:first-child {
+  font-size: 1rem;
+  line-height: 1;
+}
+.section-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  gap: 3px;
+  width: min(260px, calc(100vw - 24px));
+  padding: 6px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 12px;
+  background: #10271d;
+  box-shadow: 0 14px 36px rgba(0,0,0,.48);
+}
+.section-menu button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 11px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+.section-menu button > span {
+  font-size: .86rem;
+}
+.section-menu button small {
+  color: var(--muted);
+  font-size: .7rem;
+  font-weight: 400;
+}
+.section-menu button.active {
+  border-color: rgba(232,193,90,.42);
+  background: rgba(232,193,90,.12);
+}
+.section-menu button.active small {
+  color: #e9dcb4;
+}
+.game-shell > .game-tab-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 0 10px;
+}
+.game-shell > .game-tab-panel.play-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding-bottom: 6px;
+}
+.game-shell > .game-tab-panel.play-panel > .table {
+  flex: 1 1 auto;
+  min-height: 250px;
+  max-height: none;
+}
+.game-shell > .game-tab-panel.play-panel > .controls {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+@media (min-width: 900px) {
+  .game-shell > .game-tab-panel.play-panel > .table {
+    width: min(100%, 1120px);
+    min-height: 320px;
+  }
+}
+@media (max-width: 700px) {
+  .game-shell {
+    padding: 6px 10px max(8px, env(safe-area-inset-bottom));
+  }
+  .game-shell > .top {
+    min-height: 42px;
+    gap: 8px;
+  }
+  .game-shell > .top h1 {
+    font-size: 1.05rem;
+  }
+  .game-header-actions {
+    gap: 7px;
+  }
+  .game-session-summary {
+    font-size: .68rem;
+  }
+  .section-menu-trigger {
+    min-height: 34px;
+    padding: 6px 9px;
+  }
+  .game-shell > .game-tab-panel {
+    padding-top: 8px;
+  }
+  .game-shell > .game-tab-panel.play-panel > .table {
+    min-height: 250px;
+  }
+}
+@media (max-width: 390px) {
+  .game-session-summary {
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .section-menu-trigger {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+}
