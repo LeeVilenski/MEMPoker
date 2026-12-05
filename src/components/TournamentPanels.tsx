@@ -38,6 +38,9 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
     <div className="tbar tbar-compact" aria-label="Tournament status">
       {t.config.name && <b className="tbar-name">{t.config.name}</b>}
       {heroAlive(t) && tableNumber !== undefined && <span className="tbar-table"><b>Table {tableNumber.toLocaleString()}</b> · Seat {hero.seat + 1} · {seated}/{t.config.tableSize} seated</span>}
+      {t.remaining <= t.config.tableSize && t.remaining > 2 && <span className="tbar-final-table">🏁 Final table · {t.remaining} players</span>}
+      {t.remaining === 2 && <span className="tbar-heads-up">♛ Heads-up · 2 players</span>}
+      {t.remaining === 1 && t.finished && <span className="tbar-champion">🏆 Champion crowned</span>}
       <span><b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}</span>
       <span><b>{t.remaining.toLocaleString()}</b>/{t.config.field.toLocaleString()} players left</span>
       {chipLeader && <span className="tbar-leader" title="Current tournament chip leader">♛ {chipLeader.name} · {chipLeader.stack.toLocaleString()}</span> }
@@ -123,13 +126,13 @@ export function TournamentPanel({ t }: { t: TournamentState }) {
           </p>
         )}
       </details>
-      <details>
+      <details open={t.remaining <= 9}>
         <summary>
-          <b>Payouts</b> · pool {fmt(t.config.field * t.config.buyIn, t.config.currency)}
+          <b>{t.remaining <= 9 ? "Final table payout ladder" : "Payouts"}</b> · pool {fmt(t.config.field * t.config.buyIn, t.config.currency)}
         </summary>
-        <table className="hud-table">
+        <table className="hud-table payout-ladder">
           <tbody>
-            {t.prizes.slice(0, 9).map((p, i) => (
+            {t.prizes.slice(0, t.remaining <= 9 ? Math.min(9, t.remaining + 2) : 9).map((p, i) => (
               <tr key={i}>
                 <td>{ordinal(i + 1)}</td>
                 <td>{fmt(p, t.config.currency)}</td>
@@ -167,10 +170,16 @@ export function TournamentResult({
   const me = t.entrants[t.heroId];
   const prize = me.prize ?? 0;
   const won = me.place === 1;
-  const final = results(t).slice(0, 9);
+  const final = results(t);
   return (
-    <div className="result tresult">
-      <p className="big">{won ? "🏆 You won the tournament!" : `You finished ${ordinal(me.place!)} of ${t.config.field.toLocaleString()}`}</p>
+    <div className={`result tresult ${won ? "tresult-champion" : ""}`}>
+      {t.finished && <div className="tournament-ceremony" role="status">
+        <div className="ceremony-trophy" aria-hidden="true">{won ? "🏆" : "🎖️"}</div>
+        <p className="ceremony-kicker">{won ? "TOURNAMENT CHAMPION" : "TOURNAMENT COMPLETE"}</p>
+        <p className="big">{won ? "You won the tournament!" : `You finished ${ordinal(me.place!)} of ${t.config.field.toLocaleString()}`}</p>
+        {won && <p className="ceremony-subtitle">{t.config.name ?? "The tournament"} · {t.config.field.toLocaleString()} entries</p>}
+      </div>}
+      {!t.finished && <p className="big">{`You finished ${ordinal(me.place!)} of ${t.config.field.toLocaleString()}`}</p>}
       <p className={prize > 0 ? "win" : "muted"}>
         {prize > 0 ? `Prize: ${fmt(prize, t.config.currency)} (${prize >= t.config.buyIn ? "+" : ""}${fmt(prize - t.config.buyIn, t.config.currency)} profit)` : `No cash this time (${t.prizes.length} paid)`}
       </p>
@@ -180,7 +189,7 @@ export function TournamentResult({
         </button>
       ) : (
         <div className="final-results">
-          <b>Final results</b>
+          <b>Final standings · {t.config.name ?? "Tournament"}</b>
           <ol>
             {final.map((e) => (
               <li key={e.id} className={e.id === t.heroId ? "me" : ""}>
