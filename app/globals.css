@@ -1663,6 +1663,12 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
     line-height: 1.35;
   }
 
+  /* The compact review above the controls is the mobile review; don't repeat
+     the full desktop result review beneath the action buttons. */
+  .game-tab-panel.play-panel .desktop-result-review {
+    display: none;
+  }
+
   .game-tab-panel.play-panel .controls .coach-summary {
     display: none;
   }
