@@ -48,6 +48,8 @@ export interface Entrant {
 
 export interface SimTable {
   id: number;
+  /** Display number for this seating draw; internal id remains stable for simulation. */
+  number?: number;
   seats: (string | null)[];
   /** Seat index of the button, or -1 before the first hand. */
   button: number;
@@ -168,7 +170,7 @@ function drawSeats(ids: string[], tableSize: number, rng: Rng, entrants: Record<
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   const numTables = Math.ceil(ids.length / tableSize);
-  const tables: SimTable[] = Array.from({ length: numTables }, (_, k) => ({ id: firstId + k, seats: Array(tableSize).fill(null), button: -1 }));
+  const tables: SimTable[] = Array.from({ length: numTables }, (_, k) => ({ id: firstId + k, number: k + 1, seats: Array(tableSize).fill(null), button: -1 }));
   shuffled.forEach((id, k) => {
     const t = tables[k % numTables];
     const seat = Math.floor(k / numTables);
@@ -379,6 +381,27 @@ export function eliminate(t: TournamentState, busts: Bust[]) {
   crownWinner(t);
 }
 
+function announceFieldMilestones(t: TournamentState, before: number) {
+  if (t.finished || t.config.field < 18) return;
+  const milestones = [
+    { at: Math.floor(t.config.field / 2), label: "Half the field" },
+    { at: Math.max(t.prizes.length + 1, Math.floor(t.config.field / 10)), label: "The final 10% of the field" },
+    { at: 100, label: "The final 100" },
+    { at: 27, label: "The final 27 players" },
+    { at: 9, label: "The final table" },
+    { at: 3, label: "The final three" },
+    { at: 2, label: "Heads-up play" },
+  ];
+  const announced = new Set<number>();
+  for (const milestone of milestones) {
+    if (announced.has(milestone.at)) continue;
+    announced.add(milestone.at);
+    if (before > milestone.at && t.remaining <= milestone.at) {
+      t.feed.push({ hand: t.round, kind: milestone.at <= 9 ? "final" : "info", text: `${milestone.label}! ${t.remaining.toLocaleString()} players remain in ${t.config.name ?? "the tournament"}.` });
+    }
+  }
+}
+
 function crownWinner(t: TournamentState) {
   if (t.remaining === 1 && !t.finished) {
     const winner = Object.values(t.entrants).find((e) => e.place === undefined)!;
@@ -459,8 +482,10 @@ export function completeRound(prev: TournamentState, heroHand: HandState | null)
     if (heroHand && table === mine) continue;
     busts.push(...simulateTableHand(t, table, rng));
   }
+  const beforeRemaining = t.remaining;
   eliminate(t, busts);
   if (!t.finished) balance(t, rng);
+  announceFieldMilestones(t, beforeRemaining);
   updateHandForHand(t);
 
   t.round++;
