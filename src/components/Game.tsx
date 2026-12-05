@@ -232,7 +232,7 @@ export default function Game() {
         <section className="game-tab-panel play-panel" role="tabpanel">
           {t && <TournamentBar t={t} heroStack={t.entrants[HERO_ID].stack} />}
           {t && session.tableChanges?.handNumber === hand.config.handNumber && !hand.isComplete && (
-            <TableNews changes={session.tableChanges} onClose={g.dismissTableNews} />
+            <TableNews changes={session.tableChanges} onClose={g.dismissTableNews} tableNumber={t.tables.find((table) => table.id === t.entrants[HERO_ID].tableId)?.number ?? t.entrants[HERO_ID].tableId + 1} seat={t.entrants[HERO_ID].seat + 1} />
           )}
           <div className="play-workspace">
             <div className="play-main">
