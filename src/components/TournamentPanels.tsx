@@ -44,8 +44,8 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
       <span className="tbar-level"><b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}</span>
       <span className="tbar-field"><b>{t.remaining.toLocaleString()}</b>/{t.config.field.toLocaleString()} left</span>
       {chipLeader && <span className="tbar-leader" title="Current tournament chip leader">♛ {chipLeader.name} · {chipLeader.stack.toLocaleString()}</span> }
-      {heroAlive(t) && <span className="tbar-hero">You: {(heroStack / lv.bb).toFixed(1)} big blinds · {rank ? ordinal(rank) : "—"}</span>}
-      <span className={`zone ${zone.zone}`} title={zone.advice}>Stack health {m.toFixed(1)}</span>
+      {heroAlive(t) && <span className="tbar-hero">You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
+      <span className={`zone ${zone.zone}`} title={zone.advice}>M {m.toFixed(1)}</span>
       <span className="tbar-next">Level ends in {handsLeft} hands</span>
       {t.config.breakEveryLevels && <span className="tbar-break-clock">Next break after Level {(Math.floor((t.levelIndex + 1) / t.config.breakEveryLevels) + 1) * t.config.breakEveryLevels}</span>}
       {t.config.levelsPerDay && (
@@ -63,8 +63,8 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
         <div className="tbar-more-content">
           <span><b>Blinds:</b> The small blind is {lv.sb.toLocaleString()} and the big blind is {lv.bb.toLocaleString()}. These are forced bets that increase as the tournament progresses.</span>
           <span><b>Ante:</b> {lv.ante.toLocaleString()} chips are added to the pot every hand. In this tournament, the big blind pays the ante for the whole table.</span>
-          {heroAlive(t) && <span><b>Your stack:</b> {heroStack.toLocaleString()} chips, worth {(heroStack / lv.bb).toFixed(1)} big blinds. This compares your chips with the size of the current big blind.</span>}
-          <span><b>Stack health:</b> {m.toFixed(1)}. This estimates how many rounds of the table you could survive if you folded every hand, paying the blinds and ante each round. {zone.advice}</span>
+          {heroAlive(t) && <span><b>Your stack:</b> {heroStack.toLocaleString()} chips, worth {(heroStack / lv.bb).toFixed(1)} big blinds (often shortened to “BB”). This compares your chips with the size of the current big blind.</span>}
+          <span><b>Stack health (M-ratio):</b> {m.toFixed(1)}. This estimates how many rounds of the table you could survive if you folded every hand, paying the blinds and ante each round. {zone.advice}</span>
           <span><b>Players remaining:</b> {t.remaining.toLocaleString()} of the original {t.config.field.toLocaleString()} players are still in the tournament.</span>
           <span><b>Paid places:</b> The first {paid.toLocaleString()} finishers receive prize money. {heroAlive(t) && toMoney > 0 ? `${toMoney.toLocaleString()} more players must be eliminated before the remaining players are guaranteed a prize.` : "The tournament has reached its paid places."}</span>
           {chipLeader && <span><b>Chip leader:</b> {chipLeader.name} has the largest stack, with {chipLeader.stack.toLocaleString()} chips.</span>}
