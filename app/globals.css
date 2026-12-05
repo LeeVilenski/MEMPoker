@@ -1841,9 +1841,17 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   font-family: "Segoe UI Symbol", "Apple Symbols", system-ui, sans-serif;
   transform: translateY(2px);
 }
-.card.lg .card-rank { top: 4px; left: 5px; font-size: .78rem; }
-.card.md .card-rank { top: 3px; left: 4px; font-size: .68rem; }
-.card.sm .card-rank { top: 2px; left: 3px; font-size: .52rem; }
+.card-rank {
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 900;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -.055em;
+  color: inherit;
+  text-shadow: 0 0 .01px currentColor;
+}
+.card.lg .card-rank { top: 4px; left: 5px; font-size: .98rem; }
+.card.md .card-rank { top: 3px; left: 4px; font-size: .84rem; }
+.card.sm .card-rank { top: 2px; left: 3px; font-size: .62rem; }
 .card.lg .card-suit { font-size: 2rem; }
 .card.md .card-suit { font-size: 1.65rem; }
 .card.sm .card-suit { font-size: 1.05rem; }
