@@ -303,16 +303,18 @@ export default function Game() {
                   <button className="small" onClick={() => setViewing(hand.config.handNumber)}>Review hand</button>
                   {heroBust(session) ? <button onClick={g.rebuy}>Rebuy &amp; continue</button> : <button onClick={g.nextHand}>Next hand</button>}
                 </div>
-                {!review ? (
-                  <p className="muted">Coach is reviewing…</p>
-                ) : simple && keyOf(review)?.coaching ? (
-                  <>
-                    <CoachCard d={keyOf(review)!} showStreet compact />
-                    {review.shown?.map((line) => <p key={line} className="muted tiny">{line}</p>)}
-                  </>
-                ) : (
-                  <p className="coach-summary">🎓 {summaryOf(review)}</p>
-                )}
+                <div className="desktop-result-review">
+                  {!review ? (
+                    <p className="muted">Coach is reviewing…</p>
+                  ) : simple && keyOf(review)?.coaching ? (
+                    <>
+                      <CoachCard d={keyOf(review)!} showStreet compact />
+                      {review.shown?.map((line) => <p key={line} className="muted tiny">{line}</p>)}
+                    </>
+                  ) : (
+                    <p className="coach-summary">🎓 {summaryOf(review)}</p>
+                  )}
+                </div>
               </div>
             ) : myTurn ? (
               <>
