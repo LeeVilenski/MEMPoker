@@ -1206,7 +1206,10 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
    be the only scroll container. This avoids a second document scrollbar
    without allowing the play controls to flow below the viewport. */
 @media (min-width: 701px) {
-  html, body {
+  /* Lock document scrolling only while the full-screen game workspace is
+     mounted. The setup screen is a normal document and must remain scrollable. */
+  html:has(.game-shell),
+  body:has(.game-shell) {
     height: 100%;
     overflow: hidden;
   }
