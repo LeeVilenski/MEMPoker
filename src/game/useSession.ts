@@ -144,6 +144,11 @@ export function useSession() {
     commitToSeed(s.match.seed).then((c) => setSession((x) => (x && x.match.seed === s.match.seed ? { ...x, commitment: c } : x)));
   }, []);
 
+  const restore = useCallback((saved: Session) => {
+    reviewing.current.clear();
+    setSession(saved);
+  }, []);
+
   const act = useCallback((a: PlayerAction) => {
     setSession((s) => {
       if (!s?.hand || s.hand.toAct === null || s.hand.players[s.hand.toAct].id !== HERO_ID) return s;
