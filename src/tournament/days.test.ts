@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeRound, createTournament, dayOf, heroAlive, levelsLeftToday, levelsPerDayFor, startNextDay, startScheduledBreak } from "./field";
+import { completeRound, createTournament, dayOf, heroAlive, levelsLeftToday, levelsPerDayFor, startNextDay, startScheduledBreak, results, simulateToEnd } from "./field";
 import { tableChangesFor } from "@/game/session";
 import { startHand } from "@/engine/game";
 
@@ -49,7 +49,7 @@ describe("multi-day events", () => {
 });
 
 describe("field atmosphere milestones", () => {
-  it("announces the final table when a smaller event reaches one table", () => {
+  it("produces a complete ordered finishing list and a single champion", () => {\n    const start = createTournament({ ...base, field: 12, tableSize: 6, levelsPerDay: undefined, seed: "ceremony-results" });\n    const finished = simulateToEnd(start);\n    const final = results(finished);\n    expect(finished.finished).toBe(true);\n    expect(final).toHaveLength(12);\n    expect(final.map((entrant) => entrant.place)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));\n    expect(final.filter((entrant) => entrant.place === 1)).toHaveLength(1);\n    expect(final[0].prize).toBe(finished.prizes[0]);\n  });\n\n  it("announces the final table when a smaller event reaches one table", () => {
     let t = createTournament({ ...base, field: 12, tableSize: 9, levelsPerDay: undefined, seed: "final-table-milestone" });
     for (let i = 0; i < 100 && t.remaining > 9 && !t.finished; i++) t = completeRound(t, null);
     expect(t.remaining).toBeLessThanOrEqual(9);
