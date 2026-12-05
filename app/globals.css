@@ -245,6 +245,7 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .feed li.level { color: #9fd3ff; }
 .feed li.info { color: #c7d8cf; }
 .feed li.move { color: #a9d5e8; }
+.feed li.chip-leader { color: #f0cb73; font-weight: 650; }
 .feed li.move { color: var(--muted); }
 .standings { font-size: 0.82rem; padding-left: 22px; margin: 6px 0; }
 .standings li.me, .final-results li.me { color: var(--gold); font-weight: 700; }
@@ -538,6 +539,7 @@ summary { cursor: pointer; font-size: 0.9rem; }
 .tbar-compact .tbar-table { color: #d9f0e3; padding: 2px 7px; border: 1px solid rgba(119,190,151,.28); border-radius: 6px; background: rgba(31,107,69,.16); }
 .tbar-compact .tbar-table b { color: #9fe0b8; }
 .tbar-compact .tbar-break-clock { color: #c7d8cf; font-size: .78rem; }
+.tbar-compact .tbar-leader { color: #f0cb73; font-size: .78rem; font-weight: 650; }
 .tbar-compact .tbar-latest { flex: 1 1 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c7d8cf; border-top: 1px solid rgba(255,255,255,.07); padding-top: 3px; }
 .tbar-compact .tbar-latest.bubble, .tbar-compact .tbar-latest.final { color: #f0cb73; font-weight: 650; }
 .tbar-compact .tbar-latest.move { color: #a9d5e8; }
