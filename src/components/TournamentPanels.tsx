@@ -31,6 +31,7 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
   const table = t.tables.find((x) => x.id === hero?.tableId);
   const tableNumber = table ? (table.number ?? table.id + 1) : undefined;
   const seated = table?.seats.filter(Boolean).length ?? 0;
+  const chipLeader = standings(t)[0];
   const latest = t.feed.at(-1);
   const recentUpdate = latest && latest.hand >= t.round - 1 ? latest : undefined;
   return (
@@ -39,6 +40,7 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
       {heroAlive(t) && tableNumber !== undefined && <span className="tbar-table"><b>Table {tableNumber.toLocaleString()}</b> · Seat {hero.seat + 1} · {seated}/{t.config.tableSize} seated</span>}
       <span><b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}</span>
       <span><b>{t.remaining.toLocaleString()}</b>/{t.config.field.toLocaleString()} players left</span>
+      {chipLeader && <span className="tbar-leader" title="Current tournament chip leader">♛ {chipLeader.name} · {chipLeader.stack.toLocaleString()}</span> }
       {heroAlive(t) && <span>You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
       <span className={`zone ${zone.zone}`} title={zone.advice}>M {m.toFixed(1)}</span>
       <span className="tbar-next">Level ends in {handsLeft} hands</span>
