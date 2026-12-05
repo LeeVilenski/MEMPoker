@@ -1486,3 +1486,9 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   .play-coach-heading { padding-bottom: 7px; }
   .play-coach-panel .hand-helper { max-height: min(30vh, 300px); overflow-y: auto; }
 }
+
+.mobile-hand-helper { display: none; }
+@media (max-width: 700px) {
+  .mobile-hand-helper { display: block; }
+  .play-coach-panel { display: none; }
+}
