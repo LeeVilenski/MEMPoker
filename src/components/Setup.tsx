@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { DEFAULT_SETTINGS, type Session, type Settings } from "@/game/session";
+import { useRef, useState } from "react";
+import { DEFAULT_SETTINGS, parseSessionSave, type Session, type Settings } from "@/game/session";
 import { formatMoney } from "@/tournament/field";
 import { PRESETS, type Currency } from "@/tournament/presets";
 import { paidPlaces, payouts, SPEEDS, type Speed } from "@/tournament/structure";
@@ -110,6 +110,25 @@ export function Setup({ saved, onStart, onResume }: { saved: Session | null; onS
             : `${saved.settings.players}-handed cash, hand ${saved.hand!.config.handNumber}`}
         </button>
       )}
+
+      <div className="save-game-tools">
+        <button type="button" className="small ghost" onClick={() => saveInput.current?.click()}>
+          Load saved game
+        </button>
+        <input
+          ref={saveInput}
+          type="file"
+          accept="application/json,.json"
+          className="visually-hidden"
+          aria-label="Choose a MEMPoker save file"
+          onChange={(event) => {
+            void importSave(event.target.files?.[0]);
+            event.target.value = "";
+          }}
+        />
+        {importError && <p className="save-error" role="alert">{importError}</p>}
+        <p className="muted tiny">Load a MEMPoker save file to continue exactly where you left off.</p>
+      </div>
 
       <div className="mode-tabs">
         <button className={`mode ${!t ? "on" : ""}`} onClick={() => set("mode", "cash")}>
