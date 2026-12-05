@@ -1679,6 +1679,13 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   }
 }
 
+/* Mobile uses touch controls; keep desktop shortcut hints out of the way. */
+@media (max-width: 700px), (pointer: coarse) {
+  .action-key {
+    display: none;
+  }
+}
+
 /* Short landscape viewports need a flatter table, not a scaled-down desktop page. */
 @media (max-height: 520px) and (orientation: landscape) {
   .game-shell {
