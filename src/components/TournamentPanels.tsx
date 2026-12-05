@@ -41,10 +41,10 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
       {t.remaining <= t.config.tableSize && t.remaining > 2 && <span className="tbar-final-table">🏁 Final table · {t.remaining} players</span>}
       {t.remaining === 2 && <span className="tbar-heads-up">♛ Heads-up · 2 players</span>}
       {t.remaining === 1 && t.finished && <span className="tbar-champion">🏆 Champion crowned</span>}
-      <span><b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}</span>
-      <span><b>{t.remaining.toLocaleString()}</b>/{t.config.field.toLocaleString()} players left</span>
+      <span className="tbar-level"><b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}</span>
+      <span className="tbar-field"><b>{t.remaining.toLocaleString()}</b>/{t.config.field.toLocaleString()} left</span>
       {chipLeader && <span className="tbar-leader" title="Current tournament chip leader">♛ {chipLeader.name} · {chipLeader.stack.toLocaleString()}</span> }
-      {heroAlive(t) && <span>You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
+      {heroAlive(t) && <span className="tbar-hero">You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
       <span className={`zone ${zone.zone}`} title={zone.advice}>M {m.toFixed(1)}</span>
       <span className="tbar-next">Level ends in {handsLeft} hands</span>
       {t.config.breakEveryLevels && <span className="tbar-break-clock">Next break after Level {(Math.floor((t.levelIndex + 1) / t.config.breakEveryLevels) + 1) * t.config.breakEveryLevels}</span>}
@@ -58,6 +58,21 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
         <span className="tbar-alert" title="Calls risking your stack need more equity now">🫧 Bubble · {toMoney} to money</span>
       )}
       {recentUpdate && <span className={`tbar-latest ${recentUpdate.kind}`} title={recentUpdate.text}>Latest · {recentUpdate.text}</span>}
+      <details className="tbar-more">
+        <summary>More</summary>
+        <div className="tbar-more-content">
+          {t.remaining <= t.config.tableSize && t.remaining > 2 && <span>🏁 Final table · {t.remaining} players</span>}
+          {t.remaining === 2 && <span>♛ Heads-up · 2 players</span>}
+          {t.remaining === 1 && t.finished && <span>🏆 Champion crowned</span>}
+          {chipLeader && <span>♛ {chipLeader.name} · {chipLeader.stack.toLocaleString()}</span>}
+          <span>Level ends in {handsLeft} hands</span>
+          {t.config.breakEveryLevels && <span>Next break after Level {(Math.floor((t.levelIndex + 1) / t.config.breakEveryLevels) + 1) * t.config.breakEveryLevels}</span>}
+          {t.config.levelsPerDay && <span>{t.dayBreak ? `End of Day ${t.dayBreak.day}` : `Day ${dayOf(t)} · ${levelsLeftToday(t) === 1 ? "last level today" : `${levelsLeftToday(t)} levels left today`}`}</span>}
+          {t.handForHand && <span>⏱ Hand-for-hand</span>}
+          {heroAlive(t) && toMoney > 0 && toMoney <= Math.max(3, Math.round(paid * 0.1)) && <span>🫧 Bubble · {toMoney} to money</span>}
+          {recentUpdate && <span className={`tbar-latest ${recentUpdate.kind}`}>Latest · {recentUpdate.text}</span>}
+        </div>
+      </details>
     </div>
   );
 }

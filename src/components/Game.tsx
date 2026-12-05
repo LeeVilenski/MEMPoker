@@ -147,6 +147,8 @@ export default function Game() {
   // Space advances a completed hand, but never hijacks typing or normal button activation.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Mobile is touch-first: do not bind the desktop Space shortcut there.
+      if (window.matchMedia("(max-width: 700px), (pointer: coarse)").matches) return;
       if (event.code !== "Space" || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const target = event.target;
       if (target instanceof HTMLElement && (
@@ -378,10 +380,11 @@ export default function Game() {
                 {myTurn ? (
                   <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />
                 ) : hand.isComplete && review ? (
-                  <div className="mobile-coach-review" aria-live="polite">
-                    <p className="coach-summary">🎓 {summaryOf(review)}</p>
+                  <details className="post-hand-coaching mobile-coach-review" aria-live="polite">
+                    <summary><span className="coach-summary">🎓 {summaryOf(review)}</span><span className="muted tiny">Expand coaching</span></summary>
                     {simple && keyOf(review)?.coaching && <CoachCard d={keyOf(review)!} showStreet compact />}
-                  </div>
+                    {review.shown?.map((line) => <p key={line} className="muted tiny">{line}</p>)}
+                  </details>
                 ) : (
                   <p className="mobile-coach-waiting muted">
                     {actor ? `${actor.name} is thinking. Your turn will appear here when the action reaches you.` : "The hand is in progress."}
@@ -437,13 +440,12 @@ export default function Game() {
                 <div className="desktop-result-review">
                   {!review ? (
                     <p className="muted">Coach is reviewing…</p>
-                  ) : simple && keyOf(review)?.coaching ? (
-                    <>
-                      <CoachCard d={keyOf(review)!} showStreet compact />
-                      {review.shown?.map((line) => <p key={line} className="muted tiny">{line}</p>)}
-                    </>
                   ) : (
-                    <p className="coach-summary">🎓 {summaryOf(review)}</p>
+                    <details className="post-hand-coaching">
+                      <summary><span className="coach-summary">🎓 {summaryOf(review)}</span><span className="muted tiny">Expand coaching</span></summary>
+                      {simple && keyOf(review)?.coaching && <CoachCard d={keyOf(review)!} showStreet compact />}
+                      {review.shown?.map((line) => <p key={line} className="muted tiny">{line}</p>)}
+                    </details>
                   )}
                 </div>
               </div>
@@ -470,10 +472,11 @@ export default function Game() {
               {myTurn ? (
                 <HandHelper mode={session.settings.helper} assist={g.assist} onMode={g.setHelper} />
               ) : hand.isComplete && review ? (
-                <div className="play-coach-review">
-                  <p className="coach-summary">{summaryOf(review)}</p>
+                <details className="play-coach-review post-hand-coaching">
+                  <summary><span className="coach-summary">🎓 {summaryOf(review)}</span><span className="muted tiny">Expand coaching</span></summary>
                   {simple && keyOf(review)?.coaching && <CoachCard d={keyOf(review)!} showStreet compact />}
-                </div>
+                  {review.shown?.map((line) => <p key={line} className="muted tiny">{line}</p>)}
+                </details>
               ) : (
                 <div className="play-coach-waiting">
                   <p>{actor ? `${actor.name} is thinking. The table will return to you when the action reaches your seat.` : "The hand is in progress."}</p>
