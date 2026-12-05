@@ -94,7 +94,7 @@ export default function Game() {
       setShowdownPresentation(null);
       return;
     }
-    const allIn = currentHand.log.some((entry) => entry.kind === "action" && entry.isAllIn);
+    const allIn = currentHand.log.some((entry) => (entry.kind === "action" || entry.kind === "blind") && entry.isAllIn);
     const showdownCount = currentHand.log.filter((entry) => entry.kind === "showdown").length;
     if (!allIn || showdownCount < 2 || currentHand.board.length < 3) {
       setShowdownPresentation(null);
@@ -360,6 +360,7 @@ export default function Game() {
                         ? lastRevealedPlayer?.playerId === HERO_ID ? "Your hand" : lastRevealedPlayer?.playerId ? nameOf(lastRevealedPlayer.playerId) : "Players reveal their cards"
                         : activeShowdown.boardCount < 5 ? "One card at a time." : "The result is in."}
                   </span>
+                  <button type="button" className="showdown-skip" onClick={() => setShowdownPresentation(null)}>Skip reveal</button>
                 </div>
               )}
 
