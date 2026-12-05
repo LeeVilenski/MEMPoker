@@ -27,6 +27,10 @@ interface Props {
   simple?: boolean;
   /** Tournaments: a tag on a seat for a player who just sat down or just busted. */
   marks?: Record<string, { kind: "new" | "out"; text: string }>;
+  /** Number of hole cards revealed during a staged showdown. */
+  revealCards?: Record<string, number>;
+  /** Number of community cards currently visible during a staged run-out. */
+  boardVisibleCount?: number;
 }
 
 /** What a player holds right now: "AKs" preflop, "Pair of Kings + flush draw" after the flop. */
@@ -84,7 +88,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
       <div className="felt-oval" />
       <div className="center">
         <div className="board">
-          {[0, 1, 2, 3, 4].map((i) => (hand.board[i] ? <CardView key={i} card={hand.board[i]} /> : <EmptySlot key={i} />))}
+          {[0, 1, 2, 3, 4].map((i) => (hand.board[i] && i < (boardVisibleCount ?? hand.board.length) ? <CardView key={i} card={hand.board[i]} /> : <EmptySlot key={i} />))}
         </div>
         <div className="pot-total">
           <div className="pot">Pot {fmt(pot)}</div>
@@ -113,6 +117,7 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
         const betVerb = action?.verb ?? "Blind";
         const status = p.folded ? "Folded" : action?.kind === "check" ? "Check" : action?.kind === "allin" ? "All-in" : null;
         const showCards = isHero || !p.folded || reveal(p.id);
+        const visibleHoleCards = isHero ? 2 : revealCards?.[p.id] ?? (reveal(p.id) ? 2 : 0);
         return (
           <div key={p.id}>
             <div
@@ -121,10 +126,10 @@ export function Table({ hand, heroId, seats, reveal, stats, showStyles, hud, hig
             >
               <div className={`pcards ${showCards ? "" : "mucked"}`}>
                 {p.holeCards.map((c, j) => (
-                  <CardView key={j} card={c} hidden={!isHero && !reveal(p.id)} size={isHero ? "md" : "sm"} />
+                  <CardView key={j} card={c} hidden={!isHero && j >= visibleHoleCards} size={isHero ? "md" : "sm"} />
                 ))}
               </div>
-              {(isHero || reveal(p.id)) && p.holeCards.length === 2 && (
+              {(isHero || visibleHoleCards === 2) && p.holeCards.length === 2 && (
                 <div className={`phand ${isHero ? "mine" : ""}`}>{handLabel(p.holeCards, hand.board)}</div>
               )}
               <div className="pinfo">
