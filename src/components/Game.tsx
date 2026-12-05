@@ -81,6 +81,7 @@ export default function Game() {
   const [historyUrl, setHistoryUrl] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [mainTab, setMainTab] = useState<"play" | "hand" | "coaching" | "stats" | "history">("play");
+  const [menuOpen, setMenuOpen] = useState(false);
   const tournament = g.session?.tournament;
   // Recomputed only when the field changes (players moving tables / busting).
   const tSeats = useMemo(() => (tournament ? tournamentSeats(tournament) : null), [tournament?.config.seed, tournament?.remaining]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -176,22 +177,56 @@ export default function Game() {
   const nameOf = (id: string) => hand.players.find((p) => p.id === id)?.name ?? id;
 
   return (
-    <main className="wrap">
+    <main className="wrap game-shell">
       <header className="top">
         <h1>MEMPoker</h1>
-        <span className="muted">
-          {t ? (
-            <>Tournament · hand {hand.config.handNumber}</>
-          ) : (
-            <>
-              #{hand.config.handNumber} · {session.settings.players}-max · {hand.config.smallBlind}/{hand.config.bigBlind} ·{" "}
-              <span className={sessionNet > 0 ? "win" : sessionNet < 0 ? "loss" : ""}>
-                {sessionNet >= 0 ? "+" : ""}
-                {(sessionNet / hand.config.bigBlind).toFixed(1)} BB
-              </span>
-            </>
-          )}
-        </span>
+        <div className="game-header-actions">
+          <span className="muted game-session-summary">
+            {t ? (
+              <>Tournament · hand {hand.config.handNumber}</>
+            ) : (
+              <>
+                #{hand.config.handNumber} · {session.settings.players}-max · {hand.config.smallBlind}/{hand.config.bigBlind} ·{" "}
+                <span className={sessionNet > 0 ? "win" : sessionNet < 0 ? "loss" : ""}>
+                  {sessionNet >= 0 ? "+" : ""}
+                  {(sessionNet / hand.config.bigBlind).toFixed(1)} BB
+                </span>
+              </>
+            )}
+          </span>
+          <div className="section-menu-wrap">
+            <button
+              type="button"
+              className="small ghost section-menu-trigger"
+              aria-label="Open game sections"
+              aria-expanded={menuOpen}
+              aria-controls="game-section-menu"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <span aria-hidden="true">☰</span>
+              <span>Menu</span>
+            </button>
+            {menuOpen && (
+              <nav id="game-section-menu" className="section-menu" aria-label="Game sections">
+                <button type="button" className={mainTab === "play" ? "active" : ""} onClick={() => { setMainTab("play"); setMenuOpen(false); }}>
+                  <span>Play</span><small>Table and actions</small>
+                </button>
+                <button type="button" className={mainTab === "hand" ? "active" : ""} onClick={() => { setMainTab("hand"); setMenuOpen(false); }}>
+                  <span>Hand feed</span><small>What happened this hand</small>
+                </button>
+                <button type="button" className={mainTab === "coaching" ? "active" : ""} onClick={() => { setMainTab("coaching"); setMenuOpen(false); }}>
+                  <span>Coaching</span><small>Review decisions</small>
+                </button>
+                <button type="button" className={mainTab === "stats" ? "active" : ""} onClick={() => { setMainTab("stats"); setMenuOpen(false); }}>
+                  <span>{t ? "Tournament" : "Stats"}</span><small>{t ? "Field and learning" : "Your performance"}</small>
+                </button>
+                <button type="button" className={mainTab === "history" ? "active" : ""} onClick={() => { setMainTab("history"); setMenuOpen(false); }}>
+                  <span>History</span><small>Past hands and export</small>
+                </button>
+              </nav>
+            )}
+          </div>
+        </div>
       </header>
 
 
@@ -453,23 +488,7 @@ export default function Game() {
 
 
 
-      <nav className="game-tabs game-bottom-nav" aria-label="Game sections" role="tablist">
-        <button role="tab" aria-selected={mainTab === "play"} className={mainTab === "play" ? "active" : ""} onClick={() => setMainTab("play")}>
-          <span>Play</span><small>Table &amp; actions</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "coaching"} className={mainTab === "coaching" ? "active" : ""} onClick={() => setMainTab("coaching")}>
-          <span>Coaching</span><small>Review decisions</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "hand"} className={mainTab === "hand" ? "active" : ""} onClick={() => setMainTab("hand")}>
-          <span>Hand feed</span><small>What happened</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "stats"} className={mainTab === "stats" ? "active" : ""} onClick={() => setMainTab("stats")}>
-          <span>{t ? "Tournament" : "Stats"}</span><small>{t ? "Field & learning" : "Your performance"}</small>
-        </button>
-        <button role="tab" aria-selected={mainTab === "history"} className={mainTab === "history" ? "active" : ""} onClick={() => setMainTab("history")}>
-          <span>History</span><small>Past hands &amp; export</small>
-        </button>
-      </nav>
+
     </main>
   );
 }
