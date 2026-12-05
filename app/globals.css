@@ -2155,15 +2155,26 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   }
   .tbar-more-content {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-    gap: 7px 12px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
     padding: 8px 2px 3px;
     border-top: 1px solid rgba(255,255,255,.1);
     color: var(--muted);
     line-height: 1.35;
   }
-  .tbar-more-content > span { min-width: 0; overflow-wrap: anywhere; }
+  .tbar-stat-row {
+    display: grid;
+    grid-template-columns: minmax(0, 42%) minmax(0, 58%);
+    gap: 8px;
+    align-items: start;
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(255,255,255,.07);
+    min-width: 0;
+  }
+  .tbar-stat-row:last-child { border-bottom: 0; }
+  .tbar-stat-row > b { color: var(--text); font-weight: 650; }
+  .tbar-stat-row > span { min-width: 0; overflow-wrap: anywhere; text-align: left; }
+  .tbar-stat-wide { grid-template-columns: minmax(0, 42%) minmax(0, 58%); }
   .tbar-more-content .tbar-latest {
     display: block;
     grid-column: 1 / -1;
