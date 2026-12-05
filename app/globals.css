@@ -1492,3 +1492,251 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   .mobile-hand-helper { display: block; }
   .play-coach-panel { display: none; }
 }
+
+
+/* ---------- Phase 3: phone-first play layout and touch ergonomics ---------- */
+@media (max-width: 700px) {
+  .game-shell {
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .game-shell > .game-tab-panel.play-panel {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding-bottom: 12px;
+    scrollbar-gutter: stable;
+  }
+
+  .play-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-height: 0;
+  }
+
+  .play-main {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-height: 0;
+  }
+
+  .play-main > .table {
+    flex: 0 0 auto;
+    width: 100%;
+    height: clamp(238px, 36dvh, 300px);
+    min-height: 238px;
+    max-height: none;
+    margin: 0 auto 4px;
+  }
+
+  .play-main > .table.tall {
+    height: clamp(250px, 38dvh, 315px);
+    min-height: 250px;
+  }
+
+  .mobile-hand-helper {
+    display: block;
+    min-width: 0;
+    margin: 0 0 5px;
+  }
+
+  .mobile-hand-helper .hand-helper {
+    max-height: min(19dvh, 142px);
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 7px 9px;
+    gap: 5px;
+    font-size: .82rem;
+    line-height: 1.35;
+  }
+
+  .mobile-hand-helper .hand-helper .hh-head {
+    position: sticky;
+    top: -7px;
+    z-index: 2;
+    padding: 5px 0 4px;
+    background: #11251c;
+  }
+
+  .mobile-hand-helper .helper-toggle {
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+
+  .mobile-hand-helper .helper-toggle button {
+    min-height: 34px;
+    padding: 5px 7px;
+    font-size: .72rem;
+  }
+
+  .mobile-coach-review {
+    max-height: min(19dvh, 142px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 7px 9px;
+    border: 1px solid rgba(232,193,90,.25);
+    border-radius: 9px;
+    background: rgba(232,193,90,.06);
+    font-size: .82rem;
+    line-height: 1.35;
+  }
+
+  .mobile-coach-review .coach-summary {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: .82rem;
+    line-height: 1.4;
+  }
+
+  .mobile-coach-review .coach-card {
+    margin: 6px 0 0;
+  }
+
+  .mobile-coach-waiting {
+    margin: 0 0 5px;
+    padding: 7px 9px;
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: 9px;
+    background: rgba(255,255,255,.035);
+    font-size: .78rem;
+    line-height: 1.35;
+    text-align: left;
+  }
+
+  .play-main > .controls {
+    flex: 0 0 auto;
+    min-height: 0;
+    margin-top: 3px;
+    padding-bottom: 2px;
+    overflow: visible;
+  }
+
+  .game-tab-panel.play-panel .controls-inner {
+    gap: 6px;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row:not(.presets) {
+    gap: 6px;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row:not(.presets) > button {
+    min-height: 46px;
+    padding: 10px 7px;
+    font-size: .9rem;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row.presets {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row.presets > button.preset {
+    min-height: 44px;
+    padding: 7px 2px 4px;
+    font-size: .72rem;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row.presets > button.preset small {
+    font-size: .62rem;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > input[type="range"] {
+    min-height: 30px;
+    margin: 0;
+    touch-action: pan-y;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .hint {
+    margin-top: 0;
+    font-size: .72rem;
+    line-height: 1.35;
+  }
+
+  .game-tab-panel.play-panel .controls .coach-summary {
+    display: none;
+  }
+
+  .game-tab-panel.play-panel .controls .row > button,
+  .game-shell button {
+    touch-action: manipulation;
+  }
+
+  .game-shell button:focus-visible,
+  .game-shell input:focus-visible {
+    outline: 2px solid var(--gold);
+    outline-offset: 2px;
+  }
+}
+
+/* Short landscape viewports need a flatter table, not a scaled-down desktop page. */
+@media (max-height: 520px) and (orientation: landscape) {
+  .game-shell {
+    padding-top: max(4px, env(safe-area-inset-top));
+    padding-bottom: max(4px, env(safe-area-inset-bottom));
+  }
+
+  .game-shell > .top {
+    min-height: 34px;
+    padding-bottom: 3px;
+  }
+
+  .game-shell > .top h1 {
+    font-size: .95rem;
+  }
+
+  .game-shell > .game-tab-panel.play-panel {
+    overflow-y: auto;
+    padding-top: 5px;
+  }
+
+  .play-workspace {
+    gap: 3px;
+  }
+
+  .play-main > .table,
+  .play-main > .table.tall {
+    height: clamp(190px, 43svh, 235px);
+    min-height: 190px;
+    margin-bottom: 2px;
+  }
+
+  .mobile-hand-helper {
+    display: block;
+    margin-bottom: 2px;
+  }
+
+  .mobile-hand-helper .hand-helper,
+  .mobile-coach-review {
+    max-height: 16svh;
+    padding-block: 4px;
+    font-size: .74rem;
+  }
+
+  .play-coach-panel {
+    display: none;
+  }
+
+  .play-main > .controls {
+    margin-top: 1px;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row:not(.presets) > button {
+    min-height: 40px;
+    padding-block: 6px;
+  }
+
+  .game-tab-panel.play-panel .controls-inner > .row.presets > button.preset {
+    min-height: 36px;
+  }
+}
