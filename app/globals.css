@@ -2020,3 +2020,33 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
 .cloud-save-message { max-width: 130px; }
 
 .account-forgot { padding: 5px 0; background: transparent; color: var(--muted); font-size: .78rem; text-decoration: underline; }
+
+
+/* ---------- Visible player chip stacks ---------- */
+.pmeta { display: flex; align-items: center; justify-content: center; gap: 5px; }
+.pstack-visual { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 17px; }
+.poker-stack { position: relative; display: inline-block; width: 17px; height: 15px; flex: 0 0 17px; }
+.poker-stack i {
+  position: absolute;
+  left: 1px;
+  width: 15px;
+  height: 5px;
+  border: 1px solid rgba(255,255,255,.88);
+  border-radius: 50%;
+  background: repeating-linear-gradient(90deg, #f7f0dc 0 2px, #c94c45 2px 4px);
+  box-shadow: 0 1px 1px rgba(0,0,0,.55);
+}
+.poker-stack i:nth-child(1) { bottom: 0; z-index: 1; }
+.poker-stack i:nth-child(2) { bottom: 3px; z-index: 2; }
+.poker-stack i:nth-child(3) { bottom: 6px; z-index: 3; }
+.poker-stack i:nth-child(4) { bottom: 9px; z-index: 4; }
+.poker-stack i:nth-child(5) { bottom: 12px; z-index: 5; }
+.poker-stack[data-height="empty"] { opacity: .28; }
+.poker-stack[data-height="short"] i:nth-child(n+3) { display: none; }
+.poker-stack[data-height="medium"] i:nth-child(n+4) { display: none; }
+.poker-stack[data-height="tall"] i:nth-child(n+5) { display: none; }
+.poker-stack[data-height="deep"] i { background: repeating-linear-gradient(90deg, #f7f0dc 0 2px, #d6a63d 2px 4px); }
+@media (max-width: 390px) {
+  .pstack-visual { gap: 3px; }
+  .poker-stack { transform: scale(.9); transform-origin: center; }
+}
