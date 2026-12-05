@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeRound, createTournament, dayOf, heroAlive, levelsLeftToday, levelsPerDayFor, startNextDay } from "./field";
+import { completeRound, createTournament, dayOf, heroAlive, levelsLeftToday, levelsPerDayFor, startNextDay, startScheduledBreak } from "./field";
 import { tableChangesFor } from "@/game/session";
 import { startHand } from "@/engine/game";
 
@@ -45,6 +45,31 @@ describe("multi-day events", () => {
     for (let i = 0; i < 8; i++) t = completeRound(t, null);
     expect(t.dayBreak).toBeUndefined();
     expect(levelsLeftToday(t)).toBeUndefined();
+  });
+});
+
+describe("scheduled tournament breaks and chip colour-ups", () => {
+  it("pauses after the configured number of levels and resumes at the next level", () => {
+    const config = { ...base, levelsPerDay: undefined, breakEveryLevels: 2, breakDurationMinutes: 15, seed: "scheduled-break" };
+    let t = createTournament(config);
+    for (let i = 0; i < 6; i++) t = completeRound(t, null);
+    expect(t.scheduledBreak).toEqual({ afterLevel: 2, durationMinutes: 15 });
+    expect(t.levelIndex).toBe(2);
+    expect(t.feed.at(-1)?.text).toContain("Scheduled 15-minute break");
+    const resumed = startScheduledBreak(t);
+    expect(resumed.scheduledBreak).toBeUndefined();
+    expect(resumed.feed.at(-1)?.text).toContain("Play resumes after the 15-minute break");
+    expect(startScheduledBreak(resumed)).toBe(resumed);
+  });
+
+  it("announces chip colour-ups once when blind levels cross denomination thresholds without changing chip totals", () => {
+    let t = createTournament({ ...base, levelsPerDay: undefined, seed: "colour-up" });
+    const initialChips = Object.values(t.entrants).reduce((sum, e) => sum + e.stack, 0);
+    for (let i = 0; i < 21; i++) t = completeRound(t, null);
+    const colourUps = t.feed.filter((item) => item.text.startsWith("Chip colour-up:"));
+    expect(colourUps).toHaveLength(1);
+    expect(colourUps[0].text).toContain("100 chips");
+    expect(Object.values(t.entrants).reduce((sum, e) => sum + e.stack, 0)).toBe(initialChips);
   });
 });
 
