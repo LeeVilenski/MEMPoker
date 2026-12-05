@@ -8,7 +8,8 @@ export function CloudSaveButton({ session }: { session: Session }) {
   const auth = useAuth();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  if (!auth?.user) return null;
+  const user = auth?.user;
+  if (!auth || !user) return null;
 
   const save = async () => {
     setBusy(true);
@@ -17,7 +18,7 @@ export function CloudSaveButton({ session }: { session: Session }) {
     const tournamentName = session.tournament?.config.name ?? null;
     const name = tournamentName || (session.settings.mode === "tournament" ? "Tournament game" : `${session.settings.players}-player cash game`);
     const { error } = await auth.supabase.from("saved_games").insert({
-      user_id: auth.user.id,
+      user_id: user.id,
       name,
       mode: session.settings.mode,
       hand_number: handNumber,
