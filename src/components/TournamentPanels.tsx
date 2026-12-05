@@ -34,49 +34,68 @@ export function TournamentBar({ t, heroStack }: { t: TournamentState; heroStack:
   const chipLeader = standings(t)[0];
   const latest = t.feed.at(-1);
   const recentUpdate = latest && latest.hand >= t.round - 1 ? latest : undefined;
+  const tablesRemaining = t.tables.filter((activeTable) => activeTable.seats.some(Boolean)).length;
+
   return (
     <div className="tbar tbar-compact" aria-label="Tournament status">
       {t.config.name && <b className="tbar-name">{t.config.name}</b>}
-      {heroAlive(t) && tableNumber !== undefined && <span className="tbar-table"><b>Table {tableNumber.toLocaleString()}</b> · Seat {hero.seat + 1} · {seated}/{t.config.tableSize} seated</span>}
-      {t.remaining <= t.config.tableSize && t.remaining > 2 && <span className="tbar-final-table">🏁 Final table · {t.remaining} players</span>}
-      {t.remaining === 2 && <span className="tbar-heads-up">♛ Heads-up · 2 players</span>}
+      {heroAlive(t) && tableNumber !== undefined && (
+        <span className="tbar-table"><b>Table {tableNumber.toLocaleString()}</b> · Seat {hero.seat + 1}</span>
+      )}
+      {t.remaining <= t.config.tableSize && t.remaining > 2 && <span className="tbar-final-table">🏁 Final table</span>}
+      {t.remaining === 2 && <span className="tbar-heads-up">♛ Heads-up</span>}
       {t.remaining === 1 && t.finished && <span className="tbar-champion">🏆 Champion crowned</span>}
-      <span className="tbar-level"><b>Level {lv.level}</b> · {k(lv.sb)}/{k(lv.bb)} ante {k(lv.ante)}</span>
-      <span className="tbar-field"><b>{t.remaining.toLocaleString()}</b>/{t.config.field.toLocaleString()} left</span>
-      {chipLeader && <span className="tbar-leader" title="Current tournament chip leader">♛ {chipLeader.name} · {chipLeader.stack.toLocaleString()}</span> }
-      {heroAlive(t) && <span className="tbar-hero">You: {(heroStack / lv.bb).toFixed(1)} BB · {rank ? ordinal(rank) : "—"}</span>}
-      <span className={`zone ${zone.zone}`} title={zone.advice}>M {m.toFixed(1)}</span>
-      <span className="tbar-next">Level ends in {handsLeft} hands</span>
-      {t.config.breakEveryLevels && <span className="tbar-break-clock">Next break after Level {(Math.floor((t.levelIndex + 1) / t.config.breakEveryLevels) + 1) * t.config.breakEveryLevels}</span>}
-      {t.config.levelsPerDay && (
-        <span className="tbar-day" title="Live events play over several days: after the last level of the day everyone bags their chips">
-          {t.dayBreak ? `End of Day ${t.dayBreak.day}` : `Day ${dayOf(t)} · ${levelsLeftToday(t) === 1 ? "last level today" : `${levelsLeftToday(t)} levels left today`}`}
-        </span>
-      )}
-      {t.handForHand && <span className="tbar-alert" title="Every table plays one hand at a time until the bubble bursts">⏱ Hand-for-hand</span>}
-      {heroAlive(t) && toMoney > 0 && toMoney <= Math.max(3, Math.round(paid * 0.1)) && (
-        <span className="tbar-alert" title="Calls risking your stack need more equity now">🫧 Bubble · {toMoney} to money</span>
-      )}
-      {recentUpdate && <span className={`tbar-latest ${recentUpdate.kind}`} title={recentUpdate.text}>Latest · {recentUpdate.text}</span>}
       <details className="tbar-more">
-        <summary>See more tournament details</summary>
+        <summary>See more</summary>
         <div className="tbar-more-content">
-          <span><b>Blinds:</b> The small blind is {lv.sb.toLocaleString()} and the big blind is {lv.bb.toLocaleString()}. These are forced bets that increase as the tournament progresses.</span>
-          <span><b>Ante:</b> {lv.ante.toLocaleString()} chips are added to the pot every hand. In this tournament, the big blind pays the ante for the whole table.</span>
-          {heroAlive(t) && <span><b>Your stack:</b> {heroStack.toLocaleString()} chips, worth {(heroStack / lv.bb).toFixed(1)} big blinds (often shortened to “BB”). This compares your chips with the size of the current big blind.</span>}
-          <span><b>Stack health (M-ratio):</b> {m.toFixed(1)}. This estimates how many rounds of the table you could survive if you folded every hand, paying the blinds and ante each round. {zone.advice}</span>
-          <span><b>Players remaining:</b> {t.remaining.toLocaleString()} of the original {t.config.field.toLocaleString()} players are still in the tournament.</span>
-          <span><b>Paid places:</b> The first {paid.toLocaleString()} finishers receive prize money. {heroAlive(t) && toMoney > 0 ? `${toMoney.toLocaleString()} more players must be eliminated before the remaining players are guaranteed a prize.` : "The tournament has reached its paid places."}</span>
-          {chipLeader && <span><b>Chip leader:</b> {chipLeader.name} has the largest stack, with {chipLeader.stack.toLocaleString()} chips.</span>}
-          <span><b>Current level:</b> Level {lv.level} ends after {handsLeft} more hands. The blinds and ante increase at the next level.</span>
-          {t.config.breakEveryLevels && <span><b>Next scheduled break:</b> After Level {(Math.floor((t.levelIndex + 1) / t.config.breakEveryLevels) + 1) * t.config.breakEveryLevels}.</span>}
-          {t.config.levelsPerDay && <span><b>Tournament day:</b> {t.dayBreak ? `Day ${t.dayBreak.day} has ended.` : `Day ${dayOf(t)} is underway, with ${levelsLeftToday(t)} ${levelsLeftToday(t) === 1 ? "level" : "levels"} left today.`}</span>}
-          {t.handForHand && <span><b>Hand-for-hand play:</b> Every table completes one hand before the next hand begins. This is used near the paid places so no table gets ahead of another.</span>}
-          {t.remaining <= t.config.tableSize && t.remaining > 2 && <span><b>Final table:</b> Only {t.remaining} players remain, so everyone is now seated at the last table.</span>}
-          {t.remaining === 2 && <span><b>Heads-up:</b> Only two players remain in the tournament.</span>}
-          {t.remaining === 1 && t.finished && <span><b>Champion:</b> You have won the tournament.</span>}
-          {heroAlive(t) && toMoney > 0 && toMoney <= Math.max(3, Math.round(paid * 0.1)) && <span><b>Approaching the paid places:</b> {toMoney} more players need to be eliminated before everyone left is guaranteed prize money.</span>}
-          {recentUpdate && <span className={`tbar-latest ${recentUpdate.kind}`}><b>Latest update:</b> {recentUpdate.text}</span>}
+          <div className="tbar-stat-row">
+            <b>Blinds / Ante</b>
+            <span>{k(lv.sb)} / {k(lv.bb)} · {k(lv.ante)}</span>
+          </div>
+          <div className="tbar-stat-row">
+            <b>Players remaining / total</b>
+            <span>{t.remaining.toLocaleString()} / {t.config.field.toLocaleString()}</span>
+          </div>
+          <div className="tbar-stat-row">
+            <b>Paid places</b>
+            <span>{paid.toLocaleString()}</span>
+          </div>
+          <div className="tbar-stat-row">
+            <b>Tables</b>
+            <span>{tablesRemaining.toLocaleString()} remaining</span>
+          </div>
+          <div className="tbar-stat-row">
+            <b>Levels</b>
+            <span>Level {lv.level} · {levelsLeftToday(t)} {levelsLeftToday(t) === 1 ? "level" : "levels"} left today</span>
+          </div>
+          <div className="tbar-stat-row">
+            <b>Stack health / amount in blinds</b>
+            <span>{m.toFixed(1)} M · {heroStack.toLocaleString()} chips · {(heroStack / lv.bb).toFixed(1)} BB</span>
+          </div>
+          {chipLeader && (
+            <div className="tbar-stat-row">
+              <b>Chip leader</b>
+              <span>{chipLeader.name} · {chipLeader.stack.toLocaleString()} chips</span>
+            </div>
+          )}
+          {recentUpdate && (
+            <div className="tbar-stat-row tbar-stat-wide">
+              <b>Latest update</b>
+              <span>{recentUpdate.text}</span>
+            </div>
+          )}
+          {t.handForHand && (
+            <div className="tbar-stat-row tbar-stat-wide">
+              <b>Hand-for-hand</b>
+              <span>Every table completes one hand before the next begins.</span>
+            </div>
+          )}
+          {heroAlive(t) && toMoney > 0 && toMoney <= Math.max(3, Math.round(paid * 0.1)) && (
+            <div className="tbar-stat-row tbar-stat-wide">
+              <b>Bubble</b>
+              <span>{toMoney} more players must be eliminated before everyone remaining is guaranteed prize money.</span>
+            </div>
+          )}
         </div>
       </details>
     </div>
