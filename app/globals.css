@@ -2149,7 +2149,7 @@ button.term:focus-visible { outline: 2px solid #7cc4ff; outline-offset: 2px; bor
   .tbar-more > summary::-webkit-details-marker { display: none; }
   .tbar-more[open] {
     grid-column: 1 / -1;
-    grid-row: 4;
+    grid-row: 3;
     justify-self: stretch;
     width: 100%;
     margin-top: 2px;
